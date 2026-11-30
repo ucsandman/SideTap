@@ -154,6 +154,8 @@ def build_p12(dest: Path = P12_PATH, password: str = P12_PASSWORD) -> Path:
         ],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=30,
         creationflags=flags,
     )

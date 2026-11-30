@@ -411,3 +411,40 @@ def test_tunnel_ready_cap_equals_the_sleep_it_replaced():
     # takes to list. Until someone does, the cap stays at the old flat sleep so
     # the worst case is unchanged and a bad result is a one-line revert.
     assert device._TUNNEL_READY_TIMEOUT == 3.0
+
+def _decoding_run(raw: bytes):
+    """A subprocess.run stand-in that decodes the way the real one does: with
+    the encoding/errors the caller passed, else Windows' ANSI default (cp1252,
+    strict). That default is what crashed `phone-harness up` on a Vietnamese
+    Windows: the reader thread died on a UTF-8 byte and left stdout None."""
+
+    def fake(cmd, **kw):
+        return _Proc(raw.decode(kw.get("encoding") or "cp1252", kw.get("errors") or "strict"))
+
+    return fake
+
+
+def test_list_apps_decodes_go_ios_utf8_app_names(monkeypatch, tmp_path):
+    # "\u0110" (D-stroke) is C4 90 in UTF-8, and 0x90 is unmapped in cp1252:
+    # exactly the byte in the reported traceback.
+    raw = '{"CFBundleIdentifier":"com.vn.App","CFBundleName":"\u0110i\u1ec7n tho\u1ea1i"}\n'
+    monkeypatch.setattr(device.config, "STATE_DIR", tmp_path)
+    monkeypatch.setattr(device, "ios_path", lambda: "ios")
+    monkeypatch.setattr(device.subprocess, "CREATE_NO_WINDOW", 0, raising=False)
+    monkeypatch.setattr(device.subprocess, "run", _decoding_run(raw.encode("utf-8")))
+    assert device.list_apps() == [
+        {"bundle_id": "com.vn.App", "name": "\u0110i\u1ec7n tho\u1ea1i"}
+    ]
+
+
+def test_pid_probes_survive_localized_tasklist_output(monkeypatch):
+    """tasklist prints in the OEM code page (cp850 on a German Windows), which
+    is neither UTF-8 nor ANSI. Only ASCII fields are parsed, so a replaced
+    byte changes no result; it just must not raise."""
+    raw = "INFORMATION: Es werden keine Aufgaben mit den angegebenen Kriterien ausgef\u00fchrt.\r\n"
+    monkeypatch.setattr(device.sys, "platform", "win32")
+    monkeypatch.setattr(device.subprocess, "CREATE_NO_WINDOW", 0, raising=False)
+    monkeypatch.setattr(device.subprocess, "run", _decoding_run(raw.encode("cp850")))
+    assert device._pid_alive(4711) is False
+    assert device._pid_image(4711) == ""
+

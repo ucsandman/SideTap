@@ -1,5 +1,5 @@
 .env
-.state/
+.state*/
 __pycache__/
 *.pyc
 .pytest_cache/

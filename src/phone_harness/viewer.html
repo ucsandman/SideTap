@@ -1951,14 +1951,17 @@ document.getElementById('btn-clip-from-phone').onclick = openScreenTextPicker;
 
 // ---- Fix input (re-sign WDA) ----------------------------------------------
 let fixRunning = false;
+// In the order signing.fix_input reports them (a test compares the two): every
+// step above the current one renders as done, so a step out of place shows a ✓
+// over something that has not happened and then takes it back.
 const FIX_STEPS = [
-  ['p12', 'Build signing identity'],
   // "if needed" is load-bearing: the capture reads the phone before it ever
   // prompts, so a still-valid profile skips this step and the wizard ticks it
   // off without the human touching Sideloadly. A bare "Waiting for Sideloadly
   // to sign" would then show ✓ over something that never happened.
   ['waiting', 'Fresh signature from Sideloadly (if needed)'],
   ['captured', 'Read provisioning profile off the phone'],
+  ['p12', 'Build signing identity'],
   ['signing', 'Re-signing WDA (nested .xctest)'],
   ['up', 'Starting tunnel + WDA'],
   ['done', 'Input live'],

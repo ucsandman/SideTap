@@ -5,6 +5,35 @@ entries only. Newest first.
 
 ---
 
+## 2026-12-21 — fix-input could not renew on Sideloadly 0.80: the certificate file is gone
+
+Reported in issues #16 and #18 ("developer cert not found"), and confirmed on a
+0.80 install before its first renewal.
+
+- **What changed.** 0.7x kept `key.pem` and `cert-<team>.pem` in
+  `%APPDATA%\Sideloadly`. 0.80 keeps one `acct-<id>\key.pem` per Apple ID
+  under `%LOCALAPPDATA%\Sideloadly`, beside `machine_id.txt`, and writes no
+  certificate anywhere. `sideloadly_identity()` looked only in the old place.
+- **Where the certificate still is.** Every provisioning profile carries the
+  certificates allowed to sign for it, as DER in `DeveloperCertificates`. The
+  one whose public key equals a `key.pem`'s is the identity. Matching by key
+  also picks the right `acct-*` when one PC has several Apple IDs.
+- **Order mattered too.** fix-input built the p12 FIRST and only then read
+  the profile, so on 0.80 there was nothing to take the certificate from. It
+  now builds the p12 after the profile is known. Same change fixes a fresh
+  PC, where the key itself is created by the Sideloadly sign the capture
+  prompts for: the old order failed before ever prompting.
+- **Proven on the real files**: a p12 from the 0.80 key and the profile on
+  disk holds a matching pair, and `ios sign app` (no install) signed a copy of
+  the IPA with it.
+- **The profile decides, not the folder.** Two ways to pick a pair that can
+  never work, both found in review: 0.7x's files left behind by an upgrade
+  were returned before the profile was even looked at, and the capture took
+  the latest-expiring profile on the phone although this PC had no key for it
+  (another PC, another Apple ID, a replaced certificate). Either one failed the
+  same way on every retry. Both now go by the profile's DeveloperCertificates,
+  and the capture asks for a new sign when no key here matches.
+
 ## 2026-10-09 — Lock button opened Siri after the iOS 27 update
 
 - Symptom: after updating to iOS 27.0.1, the viewer's Lock button summoned

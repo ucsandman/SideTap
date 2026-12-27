@@ -1,8 +1,11 @@
 """ios_path fallback for truncated-PATH launches (shortcut/Startup). No phone needed."""
 
+import contextlib
 import json
+import subprocess
 import sys
 import threading
+from types import SimpleNamespace
 from pathlib import Path
 
 import pytest
@@ -10,6 +13,81 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
 from phone_harness import device  # noqa: E402
+
+
+def test_tunnel_running_rejects_stale_userspace_listener(monkeypatch):
+    record = '[{"address":"fd00::1","rsdPort":64313,"userspaceTunPort":60106}]'
+    monkeypatch.setattr(device, "_run", lambda *_args, **_kwargs: SimpleNamespace(stdout=record, stderr=""))
+
+    def refused(*_args, **_kwargs):
+        raise ConnectionRefusedError()
+
+    monkeypatch.setattr(device.socket, "create_connection", refused)
+    assert device.tunnel_running() is False
+
+
+def test_tunnel_running_accepts_live_userspace_listener(monkeypatch):
+    record = '[{"address":"fd00::1","rsdPort":64313,"userspaceTunPort":60106}]'
+    calls = []
+
+    def run(args, **_kwargs):
+        calls.append(args)
+        return SimpleNamespace(stdout=record, stderr="", returncode=0)
+
+    monkeypatch.setattr(device, "_run", run)
+    closed = []
+
+    class Connection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            closed.append(True)
+
+    monkeypatch.setattr(device.socket, "create_connection", lambda *_args, **_kwargs: Connection())
+    assert device.tunnel_running() is True
+    assert closed == [True]
+    assert calls == [["tunnel", "ls"], ["image", "list"]]
+
+
+@pytest.mark.parametrize("answer", ["error", "timeout"])
+def test_tunnel_running_rejects_live_listener_with_dead_phone_route(
+    monkeypatch, answer
+):
+    record = '[{"address":"fd00::1","rsdPort":64313,"userspaceTunPort":60106}]'
+
+    def run(args, **_kwargs):
+        if args == ["tunnel", "ls"]:
+            return SimpleNamespace(stdout=record, stderr="", returncode=0)
+        if answer == "timeout":
+            raise subprocess.TimeoutExpired("ios image list", 3)
+        return SimpleNamespace(stdout="", stderr="", returncode=1)
+
+    monkeypatch.setattr(device, "_run", run)
+    monkeypatch.setattr(device.socket, "create_connection", lambda *_args, **_kwargs: contextlib.nullcontext())
+    assert device.tunnel_running(timeout=3) is False
+
+
+def test_tunnel_running_ignores_another_phones_tunnel(monkeypatch):
+    records = (
+        '[{"udid":"other","address":"fd00::1","rsdPort":1,"userspaceTunPort":11},'
+        '{"udid":"mine","address":"fd00::2","rsdPort":2,"userspaceTunPort":22}]'
+    )
+    monkeypatch.setattr(device.config, "SIDETAP_UDID", "mine")
+    monkeypatch.setattr(
+        device,
+        "_run",
+        lambda *_a, **_k: SimpleNamespace(stdout=records, stderr="", returncode=0),
+    )
+    ports = []
+
+    def connect(address, **_kwargs):
+        ports.append(address[1])
+        return contextlib.nullcontext()
+
+    monkeypatch.setattr(device.socket, "create_connection", connect)
+    assert device.tunnel_running() is True
+    assert ports == [22]
 
 
 def test_ios_path_prefers_path_lookup(monkeypatch):
@@ -338,9 +416,8 @@ def test_safe_kill_can_spare_the_process_tree(monkeypatch):
 
 # ---- start_tunnel readiness poll -------------------------------------------
 # Pins that start_tunnel returns as soon as `tunnel ls` confirms the tunnel,
-# that its worst case is still the 3s sleep it replaced (probe timeouts
-# included — tunnel_running's own 10s would otherwise leak straight through
-# the cap), and that the wintun.dll fix line still prints when it dies.
+# that the probe timeout stays inside the 12s cap (tunnel_running's own 15s
+# would otherwise leak through it), and that the wintun.dll fix still prints.
 
 
 def _tunnel_env(monkeypatch, listed_on_call, status="running"):
@@ -384,33 +461,30 @@ def test_start_tunnel_still_raises_when_the_process_died(monkeypatch):
     with pytest.raises(device.DeviceError) as exc:
         device.start_tunnel()
     assert "wintun" in str(exc.value)  # the fix line this function exists for
-    assert clock[0] >= 3.0  # waited exactly as long as the old sleep did
+    assert clock[0] >= device._TUNNEL_READY_TIMEOUT  # used the whole budget
 
 
-def test_start_tunnel_falls_through_when_alive_but_unlisted(monkeypatch):
-    # Today's behaviour when `tunnel ls` never confirms but the process lives:
-    # return quietly and let ddi_mounted() be the one to complain.
+def test_start_tunnel_reports_unreachable_phone_route(monkeypatch):
     _clock, _sleeps, _probes = _tunnel_env(monkeypatch, listed_on_call=10_000)
-    assert device.start_tunnel() is None
+    with pytest.raises(device.DeviceError, match="phone never answered"):
+        device.start_tunnel()
 
 
 def test_start_tunnel_never_probes_past_its_cap(monkeypatch):
-    # tunnel_running() runs `tunnel ls` on a 10s subprocess timeout, so a probe
-    # started at t=2.9s against a half-up daemon could run to 12.9s and blow the
-    # cap wide open. Each probe gets only the budget that is left.
+    # tunnel_running() has a 15s budget of its own, longer than the cap, so each
+    # probe gets only what is left of the cap.
     clock, _sleeps, probes = _tunnel_env(monkeypatch, listed_on_call=10_000)
-    device.start_tunnel()
+    with pytest.raises(device.DeviceError):
+        device.start_tunnel()
     for timeout, started in probes:
         assert timeout <= device._TUNNEL_READY_TIMEOUT
         assert timeout <= device._TUNNEL_READY_TIMEOUT - started + 1e-9
     assert clock[0] <= device._TUNNEL_READY_TIMEOUT + 0.25
 
 
-def test_tunnel_ready_cap_equals_the_sleep_it_replaced():
-    # Unmeasured on device: nobody has timed how long a userspace tunnel really
-    # takes to list. Until someone does, the cap stays at the old flat sleep so
-    # the worst case is unchanged and a bad result is a one-line revert.
-    assert device._TUNNEL_READY_TIMEOUT == 3.0
+def test_tunnel_ready_cap_allows_live_rsd_handshake():
+    assert device._TUNNEL_READY_TIMEOUT == 12.0
+
 
 def _decoding_run(raw: bytes):
     """A subprocess.run stand-in that decodes the way the real one does: with
@@ -447,4 +521,3 @@ def test_pid_probes_survive_localized_tasklist_output(monkeypatch):
     monkeypatch.setattr(device.subprocess, "run", _decoding_run(raw.encode("cp850")))
     assert device._pid_alive(4711) is False
     assert device._pid_image(4711) == ""
-

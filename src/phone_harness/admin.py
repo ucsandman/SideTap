@@ -512,10 +512,12 @@ def _unwedge(client: WDAClient, wait_seconds: float = 45.0) -> bool:
 def _up(wait_seconds: float) -> int:
     client = WDAClient(timeout=3)
     state = client.link_state()
-    if state == "up":
+    # WDA can still answer through an old port-forward after the tunnel died.
+    tunnel_ok = state != "down" and device.tunnel_running()
+    if state == "up" and tunnel_ok:
         print("Already up: WDA is answering.")
         return 0
-    if state == "wedged" and _unwedge(client):
+    if state == "wedged" and tunnel_ok and _unwedge(client):
         print("\nUp. WDA answering at", config.WDA_URL)
         return 0
 
@@ -529,10 +531,31 @@ def _up(wait_seconds: float) -> int:
         return 1
     print(f"OK: {detail}")
 
-    if not device.tunnel_running():
+    if state == "down":
+        tunnel_ok = device.tunnel_running()
+    if not tunnel_ok:
+        if device.proc_status("tunnel") != "running" and device.tunnel_listed():
+            print(
+                "FAIL: a tunnel that SideTap did not start no longer reaches the phone\n"
+                "  fix: restart it where you started it, then run: phone-harness up"
+            )
+            return 1
+        # Clears only the tunnel we started; a dead one can still hold its port.
+        device.stop_all(("tunnel",))
         print("Starting tunnel (userspace)...")
-        device.start_tunnel()
+        try:
+            device.start_tunnel()
+        except device.DeviceError as exc:
+            device.stop_all(("tunnel",))
+            print(f"FAIL: {exc}")
+            return 1
         print("OK: tunnel started")
+        if state == "up" and client.is_up():
+            print("Up. WDA answering at", config.WDA_URL)
+            return 0
+        if state == "wedged" and _unwedge(client):
+            print("\nUp. WDA answering at", config.WDA_URL)
+            return 0
     else:
         print("OK: tunnel already running")
 

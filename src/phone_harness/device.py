@@ -10,6 +10,7 @@ import contextlib
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -274,22 +275,58 @@ def lockdown_ready() -> bool:  # noqa: vulture
         return False
 
 
-def tunnel_running(timeout: float = 10.0) -> bool:  # noqa: vulture  (called from admin.py/viewer.py, outside this commit)
-    """`timeout` exists so start_tunnel()'s readiness poll can hand each probe
-    only the budget it has left — without it a `tunnel ls` started just before
-    the cap would run to its own 10s and stretch the cap to 12.9s. Every other
-    caller keeps the 10s it always had."""
+def _tunnel_records(timeout: float) -> list[dict]:
+    """What `tunnel ls` lists for this instance's phone, working or not."""
     try:
         proc = _run(["tunnel", "ls"], timeout=timeout)
     except (DeviceError, subprocess.TimeoutExpired):
-        return False
-    for obj in _json_lines(proc.stdout + proc.stderr):
-        # skip go-ios log lines ({"level": ..., "msg": ...}); a real tunnel
-        # entry carries an address + RSD port
-        if obj.get("level"):
+        return []
+    pinned = config.SIDETAP_UDID
+    return [
+        obj
+        for obj in _json_lines(proc.stdout + proc.stderr)
+        # go-ios logs are JSON too; tunnel records have no "level".
+        if not obj.get("level")
+        and obj.get("address")
+        and obj.get("rsdPort")
+        and (not pinned or obj.get("udid", pinned) == pinned)
+    ]
+
+
+def tunnel_listed() -> bool:  # noqa: vulture  (called from admin.py, outside this commit)
+    return bool(_tunnel_records(timeout=10))
+
+
+def tunnel_running(timeout: float = 15.0) -> bool:  # noqa: vulture  (called from admin.py/viewer.py, outside this commit)
+    """Does the phone answer through a tunnel? `timeout` covers all the checks
+    here, so start_tunnel()'s readiness poll can hand each probe only the budget
+    it has left. The default matches ddi_mounted(), which asks the phone the same
+    question."""
+    deadline = time.monotonic() + timeout
+    for record in _tunnel_records(timeout):
+        # go-ios keeps listing a tunnel after its userspace listener died.
+        port = record.get("userspaceTunPort")
+        if port:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                return False
+            try:
+                with socket.create_connection(
+                    ("127.0.0.1", int(port)), timeout=min(left, 0.5)
+                ):
+                    pass
+            except (OSError, ValueError):
+                continue
+        # A live listener can still have lost its route to the phone. `image
+        # list` uses that route and exits 0 without a mounted image too.
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return False
+        try:
+            if _run(["image", "list"], timeout=left).returncode == 0:
+                return True
+        except (DeviceError, subprocess.TimeoutExpired):
             continue
-        if obj.get("address") and obj.get("rsdPort"):
-            return True
     return False
 
 
@@ -531,23 +568,17 @@ def stop_all(names: tuple[str, ...] = PROCS) -> list[str]:  # noqa: vulture  (ca
 # ---- bring-up --------------------------------------------------------------
 
 
-# The flat sleep this replaced was 3s from the first commit and was never
-# measured. `tunnel ls` is an HTTP query to the local go-ios tunnel daemon (it
-# does not touch the phone), but it is still a ~207ms process spawn, so the
-# interval stays coarse. The cap EQUALS the sleep it replaced, so the worst
-# case is unchanged and a bad result is a one-line revert.
-_TUNNEL_READY_TIMEOUT = (
-    3.0  # needs device check: how long a userspace tunnel really takes
-)
+# A userspace tunnel over USB is listed after ~2s, but its first RSD round trip
+# can take longer than 3s. A failed early probe must not kill a healthy tunnel.
+_TUNNEL_READY_TIMEOUT = 12.0
 _TUNNEL_READY_POLL = 0.5
 
 
 def start_tunnel() -> None:  # noqa: vulture  (called from admin.py/viewer.py, outside this commit)
     """Start the iOS 17+ tunnel. Tries userspace mode first (no admin needed).
 
-    Returns as soon as `tunnel ls` reports an entry with an address AND an
-    rsdPort — the same signal _up() already trusts to skip starting a tunnel at
-    all, and the RSD handshake the very next step (`ios image list`) dials.
+    Returns as soon as tunnel_running() confirms that the phone answers through
+    the tunnel, the same signal _up() trusts to skip starting one at all.
     Never returns early on "the process is still alive": that would hand a
     half-established tunnel to ddi_mounted() and turn into a spurious
     "developer image not mounted".
@@ -559,7 +590,7 @@ def start_tunnel() -> None:  # noqa: vulture  (called from admin.py/viewer.py, o
         if left <= 0:
             break
         # Each probe gets only the budget that is left, so one hung
-        # `tunnel ls` cannot stretch the 3.0s cap to its own 10s timeout.
+        # `tunnel ls` cannot stretch the cap by its own 10s timeout.
         if tunnel_running(timeout=left):
             return
         time.sleep(min(_TUNNEL_READY_POLL, max(0.0, deadline - time.monotonic())))
@@ -571,6 +602,10 @@ def start_tunnel() -> None:  # noqa: vulture  (called from admin.py/viewer.py, o
             "(needs wintun.dll in C:\\Windows\\System32, from https://www.wintun.net), "
             "keep it open, then retry."
         )
+    raise DeviceError(
+        "Tunnel started, but the phone never answered through it. "
+        "Replug the USB cable, unlock the phone, then retry."
+    )
 
 
 def start_wda(bundle_id: str) -> None:  # noqa: vulture  (called from admin.py/viewer.py, outside this commit)

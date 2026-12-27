@@ -4,6 +4,8 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
 from test_signing import make_profile  # noqa: E402
@@ -377,6 +379,7 @@ class _StateClient:
 def test_up_unwedges_by_pressing_home_and_never_restarts(monkeypatch, capsys):
     client = _StateClient("wedged")
     monkeypatch.setattr(admin, "WDAClient", lambda *a, **k: client)
+    monkeypatch.setattr(admin.device, "tunnel_running", lambda: True)
     pressed = []
 
     def press_home():
@@ -393,6 +396,63 @@ def test_up_unwedges_by_pressing_home_and_never_restarts(monkeypatch, capsys):
     assert started == []  # the restart is the WRONG repair here
     out = capsys.readouterr().out
     assert "wedged" in out.lower()
+
+
+def test_up_repairs_dead_tunnel_even_when_wda_status_answers(monkeypatch):
+    client = _StateClient("up")
+    monkeypatch.setattr(admin, "WDAClient", lambda *a, **k: client)
+    monkeypatch.setattr(admin.device, "tunnel_running", lambda: False)
+    monkeypatch.setattr(admin, "_check_go_ios", lambda: (True, "go-ios", ""))
+    monkeypatch.setattr(admin, "_check_device", lambda: (True, "iPhone", ""))
+    calls = []
+    monkeypatch.setattr(admin.device, "stop_all", lambda names: calls.append(("stop", names)))
+    monkeypatch.setattr(admin.device, "start_tunnel", lambda: calls.append(("start",)))
+    monkeypatch.setattr(admin.device, "proc_status", lambda name: "running")
+    monkeypatch.setattr(admin.device, "ddi_mounted", lambda: pytest.fail("WDA is already up"))
+    assert admin._up(wait_seconds=1) == 0
+    assert calls == [("stop", ("tunnel",)), ("start",)]
+
+
+def test_up_unwedges_after_replacing_a_dead_tunnel(monkeypatch):
+    monkeypatch.setattr(admin, "WDAClient", lambda *a, **k: _StateClient("wedged"))
+    monkeypatch.setattr(admin, "_check_go_ios", lambda: (True, "go-ios", ""))
+    monkeypatch.setattr(admin, "_check_device", lambda: (True, "iPhone", ""))
+    monkeypatch.setattr(admin.device, "tunnel_running", lambda: False)
+    monkeypatch.setattr(admin.device, "proc_status", lambda name: "running")
+    calls = []
+    monkeypatch.setattr(admin.device, "stop_all", lambda names: calls.append("stop"))
+    monkeypatch.setattr(admin.device, "start_tunnel", lambda: calls.append("start"))
+    monkeypatch.setattr(admin, "_unwedge", lambda c: calls.append("unwedge") or True)
+    monkeypatch.setattr(
+        admin.device, "start_wda", lambda b: pytest.fail("restarted a stuck runner")
+    )
+    assert admin._up(wait_seconds=1) == 0
+    assert calls == ["stop", "start", "unwedge"]
+
+
+def test_up_leaves_a_tunnel_it_did_not_start_alone(monkeypatch, capsys):
+    monkeypatch.setattr(admin, "WDAClient", lambda *a, **k: _StateClient("down"))
+    monkeypatch.setattr(admin, "_check_go_ios", lambda: (True, "go-ios", ""))
+    monkeypatch.setattr(admin, "_check_device", lambda: (True, "iPhone", ""))
+    monkeypatch.setattr(admin.device, "tunnel_running", lambda: False)
+    monkeypatch.setattr(admin.device, "proc_status", lambda name: "not started")
+    monkeypatch.setattr(admin.device, "tunnel_listed", lambda: True)
+    monkeypatch.setattr(
+        admin.device, "start_tunnel", lambda: pytest.fail("started a second tunnel")
+    )
+    assert admin._up(wait_seconds=1) == 1
+    assert "did not start" in capsys.readouterr().out
+
+
+def test_up_names_a_missing_phone_before_probing_the_tunnel(monkeypatch, capsys):
+    monkeypatch.setattr(admin, "WDAClient", lambda *a, **k: _StateClient("down"))
+    monkeypatch.setattr(admin, "_check_go_ios", lambda: (True, "go-ios", ""))
+    monkeypatch.setattr(admin, "_check_device", lambda: (False, "No iPhone", "plug in"))
+    monkeypatch.setattr(
+        admin.device, "tunnel_running", lambda: pytest.fail("probed without a phone")
+    )
+    assert admin._up(wait_seconds=1) == 1
+    assert "No iPhone" in capsys.readouterr().out
 
 
 def test_up_on_a_wedge_blames_the_runner_not_the_signature(monkeypatch, capsys):
@@ -443,6 +503,24 @@ def test_up_on_103_with_a_dead_profile_never_prescribes_that_profile(
     out = capsys.readouterr().out
     assert "fix-input .state" not in out
     assert "phone-harness fix-input" in out
+
+
+def test_up_reports_unreachable_tunnel_before_ddi(monkeypatch, capsys):
+    monkeypatch.setattr(admin, "WDAClient", lambda *a, **k: _StateClient("down"))
+    monkeypatch.setattr(admin, "_check_go_ios", lambda: (True, "go-ios", ""))
+    monkeypatch.setattr(admin, "_check_device", lambda: (True, "iPhone", ""))
+    monkeypatch.setattr(admin.device, "tunnel_running", lambda: False)
+    monkeypatch.setattr(admin.device, "start_tunnel", lambda: (_ for _ in ()).throw(
+        admin.device.DeviceError("phone never answered")
+    ))
+    stopped = []
+    monkeypatch.setattr(admin.device, "proc_status", lambda name: "running")
+    monkeypatch.setattr(admin.device, "stop_all", lambda names: stopped.append(names))
+    monkeypatch.setattr(admin.device, "ddi_mounted", lambda: pytest.fail("DDI should not be probed"))
+
+    assert admin._up(wait_seconds=1) == 1
+    assert stopped == [("tunnel",), ("tunnel",)]
+    assert "phone never answered" in capsys.readouterr().out
 
 
 def test_doctor_reports_a_wedge_as_its_own_state(monkeypatch):

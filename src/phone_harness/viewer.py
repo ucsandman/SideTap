@@ -341,7 +341,7 @@ def _start_fix_input() -> dict:
     with _FIX_LOCK:
         if _FIX_JOB["running"]:
             return dict(_FIX_JOB)
-        _FIX_JOB.update(running=True, step="p12", message="starting…", ok=None)
+        _FIX_JOB.update(running=True, step="waiting", message="starting…", ok=None)
     threading.Thread(target=_fix_input_worker, daemon=True).start()
     with _FIX_LOCK:
         return dict(_FIX_JOB)

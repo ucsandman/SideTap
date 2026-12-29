@@ -24,6 +24,7 @@ def harness(tmp_path, monkeypatch):
     monkeypatch.setattr(signing, "WDA_IPA", ipa)
     monkeypatch.setattr(signing, "PROFILE_PATH", tmp_path / "profile.mobileprovision")
     monkeypatch.setattr(device, "current_udid", lambda: UDID)
+    monkeypatch.setattr(signing, "_find_openssl", lambda: "openssl")
 
     def fake_sign(ipa, p12, profile, p12password="", bundleid=None):
         calls["sign"] = {"p12": p12, "password": p12password, "bundleid": bundleid}

@@ -9,4 +9,8 @@ mcp>=1.9,<2
 # demands (docs/ERRORS.md, 2026-08-16). Imported lazily inside signing.py, so
 # driving the phone never loads it.
 pymobiledevice3>=10.8
-
+# Matches Sideloadly 0.80's key to the certificate inside the provisioning
+# profile (0.80 writes no certificate file). Already installed with
+# pymobiledevice3, which depends on it; listed because signing.py imports it
+# directly. Imported lazily, so driving the phone never loads it.
+cryptography>=42

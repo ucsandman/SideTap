@@ -6,15 +6,17 @@ processes): the input driver fails because Sideloadly signs the WebDriverAgent
 host app but leaves the nested WebDriverAgentRunner.xctest unsigned, so iOS
 Library Validation rejects it. The fix is:
 
-  1. Build a .p12 from Sideloadly's own developer cert/key (same Team ID it uses
-     to mint the profile) with openssl.
-  2. Let the human run Sideloadly once (a real Apple login - we never script
+  1. Let the human run Sideloadly once (a real Apple login - we never script
      Apple auth or reuse session tokens) so Apple mints a fresh 7-day profile.
-  3. Read that profile back off the PHONE, not off this PC (see below).
+  2. Read that profile back off the PHONE, not off this PC (see below).
+  3. Build a .p12 from Sideloadly's own developer key (same Team ID it uses to
+     mint the profile) with openssl. Sideloadly 0.7x left the certificate
+     beside the key; 0.80 writes none, so it is taken from the profile, whose
+     DeveloperCertificates carry it.
   4. Re-sign the whole IPA with `ios sign app` - this signs the nested .xctest
      with the Team ID, which is what was missing.
 
-Step 3 used to watch %TEMP% for the `embedded.mobileprovision` Sideloadly was
+Step 2 used to watch %TEMP% for the `embedded.mobileprovision` Sideloadly was
 believed to stage there. It does not: an mtime scan of every temp root across a
 sign that SUCCEEDED found Sideloadly 0.60 wrote exactly three files
 (account-appids.json, sessions.json, installations.db) and no profile anywhere -
@@ -36,9 +38,11 @@ phone, and go-ios signing. No network calls, no Apple authentication.
 from __future__ import annotations
 
 import asyncio
+import base64
 import os
 import plistlib
 import shutil
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -55,8 +59,14 @@ P12_PATH = config.STATE_DIR / "wda.p12"
 PROFILE_PATH = config.STATE_DIR / "profile.mobileprovision"
 P12_PASSWORD = "wda"
 
-# Sideloadly stores the free-account developer identity here.
+# Where Sideloadly keeps the free-account developer identity. Up to 0.7x:
+# key.pem beside one cert-*.pem in %APPDATA%. From 0.80: one acct-<id> folder
+# per Apple ID under %LOCALAPPDATA%, holding key.pem and NO certificate file at
+# all (confirmed on a 0.80 install 2026-12-21; issues #16 and #18). The
+# certificate is still in every profile Sideloadly mints, under
+# DeveloperCertificates, so 0.80 is served by matching a key to that.
 SIDELOADLY_DIR = Path(os.environ.get("APPDATA", "")) / "Sideloadly"
+SIDELOADLY_ACCOUNTS = Path(os.environ.get("LOCALAPPDATA", "")) / "Sideloadly"
 
 # What a WDA provisioning profile's app id looks like (case-insensitive match).
 _WDA_MARKER = "webdriveragent"
@@ -96,17 +106,167 @@ def _pro_provider():
 # ---- Sideloadly developer identity -> .p12 ---------------------------------
 
 
-def sideloadly_identity() -> tuple[Path, Path]:
-    """Return (cert.pem, key.pem) from Sideloadly, or raise with a fix hint."""
-    key = SIDELOADLY_DIR / "key.pem"
-    certs = sorted(SIDELOADLY_DIR.glob("cert-*.pem"))
-    if not certs or not key.exists():
+def _profile_plist(data: bytes) -> dict:
+    """The plist inside a CMS-signed .mobileprovision: it sits verbatim between
+    the <?xml ...> and </plist> markers. Anything unreadable is a SigningError,
+    the one failure every caller handles."""
+    start = data.find(b"<?xml")
+    end = data.find(b"</plist>")
+    if start == -1 or end == -1:
+        raise SigningError("not a provisioning profile (no embedded plist)")
+    try:
+        plist = plistlib.loads(data[start : end + len(b"</plist>")])
+    except Exception as exc:  # expat, plistlib and ValueError all come out of it
+        raise SigningError(f"damaged provisioning profile: {exc}") from exc
+    if not isinstance(plist, dict):
+        raise SigningError("damaged provisioning profile (its plist is not a dict)")
+    return plist
+
+
+def profile_certs(data: bytes) -> list[bytes]:
+    """The DER certificates a provisioning profile embeds (DeveloperCertificates):
+    the identities allowed to sign for it. A free account's profile has one."""
+    certs = _profile_plist(data).get("DeveloperCertificates", [])
+    return [c for c in certs if isinstance(c, bytes)]
+
+
+def _sideloadly_keys() -> list[Path]:
+    """Every Sideloadly private key on this machine, legacy location first."""
+    keys = [SIDELOADLY_DIR / "key.pem"] if (SIDELOADLY_DIR / "key.pem").exists() else []
+    return keys + sorted(SIDELOADLY_ACCOUNTS.glob("acct-*/key.pem"))
+
+
+def _legacy_certs() -> list[Path]:
+    """0.7x's certificate files, only while the key they belong to is there."""
+    if not (SIDELOADLY_DIR / "key.pem").exists():
+        return []
+    return sorted(SIDELOADLY_DIR.glob("cert-*.pem"))
+
+
+def _is_one_of(cert_pem: Path, certs: list[bytes]) -> bool:
+    try:
+        return ssl.PEM_cert_to_DER_cert(cert_pem.read_text("ascii")) in certs
+    except (OSError, ValueError):
+        return False
+
+
+def _matching_cert(
+    keys: list[Path], certs: list[bytes], unreadable: list[str] | None = None
+) -> tuple[bytes, Path] | None:
+    """The (certificate, key) pair whose public keys are the same, or None.
+
+    A certificate or key that cannot be read is skipped, so it never hides one
+    that can; keys skipped that way are named in `unreadable`. `cryptography`
+    is imported lazily. pymobiledevice3 brings it along, but fix-input with a
+    profile argument never needs pymobiledevice3, so it can be missing."""
+    try:
+        from cryptography import x509
+        from cryptography.exceptions import UnsupportedAlgorithm
+        from cryptography.hazmat.primitives import serialization
+    except ImportError as exc:
         raise SigningError(
-            "Sideloadly developer cert not found in "
-            f"{SIDELOADLY_DIR}. Sign WDA in Sideloadly once so it creates the "
-            "cert, then retry."
+            "the cryptography package is required to match Sideloadly's key to "
+            "the profile. Install it with: pip install -r requirements.txt"
+        ) from exc
+
+    def spki(public_key) -> bytes:
+        return public_key.public_bytes(
+            serialization.Encoding.DER,
+            serialization.PublicFormat.SubjectPublicKeyInfo,
         )
-    return certs[0], key
+
+    wanted = {}
+    for cert in certs:
+        try:
+            wanted[spki(x509.load_der_x509_certificate(cert).public_key())] = cert
+        except (ValueError, UnsupportedAlgorithm):
+            continue
+    for key in keys:
+        try:
+            private = serialization.load_pem_private_key(key.read_bytes(), password=None)
+        except (OSError, ValueError, TypeError, UnsupportedAlgorithm) as exc:
+            if unreadable is not None:
+                unreadable.append(f"{key}: {exc}")
+            continue
+        cert = wanted.get(spki(private.public_key()))
+        if cert is not None:
+            return cert, key
+    return None
+
+
+def _has_key_for(profile_data: bytes, unreadable: list[str] | None = None) -> bool:
+    """Can this PC sign for this profile? False for one minted with another
+    Apple ID, on another PC, or with a certificate that was since replaced.
+    Also for one whose key file is damaged: `unreadable` names those."""
+    certs = profile_certs(profile_data)
+    if any(_is_one_of(pem, certs) for pem in _legacy_certs()):
+        return True
+    return _matching_cert(_sideloadly_keys(), certs, unreadable) is not None
+
+
+def sideloadly_identity(
+    profile: Path | None = None, cert_dest: Path | None = None
+) -> tuple[Path, Path]:
+    """Return (cert.pem, key.pem) for Sideloadly's signing identity, or raise
+    with a fix hint.
+
+    `profile` decides which identity: only a certificate in its
+    DeveloperCertificates may sign for it. Sideloadly 0.7x left both files in
+    %APPDATA%\\Sideloadly, and those are used when the profile names them. A PC
+    upgraded to 0.80 can still hold them, and they are the WRONG pair for
+    whatever 0.80 minted since. 0.80+ leaves only a key per Apple ID, so the
+    certificate comes out of the profile: the one sharing a public key with a
+    key here, which also picks the right account when there are several. It is
+    written to `cert_dest` (default: beside the .p12) for openssl to read.
+    """
+    legacy_key = SIDELOADLY_DIR / "key.pem"
+    legacy_certs = _legacy_certs()
+    keys = _sideloadly_keys()
+    if not keys:
+        raise SigningError(
+            "no Sideloadly signing key found: looked for key.pem in "
+            f"{SIDELOADLY_DIR} (Sideloadly 0.7x) and in "
+            f"{SIDELOADLY_ACCOUNTS}\\acct-*\\ (0.80 and later). Sign WDA in "
+            "Sideloadly once so it creates the key, then retry."
+        )
+    if profile is None or not profile.exists():
+        if legacy_certs:
+            return legacy_certs[0], legacy_key
+        raise SigningError(
+            f"found a Sideloadly key ({keys[0]}) but no certificate file: "
+            "Sideloadly 0.80 and later keep it only inside the provisioning "
+            "profile, and none was given."
+        )
+    certs = profile_certs(profile.read_bytes())
+    for pem in legacy_certs:
+        if _is_one_of(pem, certs):
+            return pem, legacy_key
+    unreadable: list[str] = []
+    hit = _matching_cert(keys, certs, unreadable)
+    if hit is None:
+        skipped = (
+            f" (could not read {len(unreadable)}: {'; '.join(unreadable)})"
+            if unreadable
+            else ""
+        )
+        raise SigningError(
+            f"none of the {len(keys)} Sideloadly key(s) on this PC matches the "
+            f"{len(certs)} certificate(s) in the WebDriverAgent profile"
+            f"{skipped}, so it was signed with another Apple ID or on another "
+            "PC. Sign WDA in Sideloadly here, with the Apple ID that installed "
+            "it, then retry."
+        )
+    cert, key = hit
+    dest = cert_dest or P12_PATH.with_name("sideloadly_cert.pem")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(_pem("CERTIFICATE", cert))
+    return dest, key
+
+
+def _pem(label: str, der: bytes) -> bytes:
+    body = base64.b64encode(der).decode("ascii")
+    lines = [body[i : i + 64] for i in range(0, len(body), 64)]
+    return "\n".join([f"-----BEGIN {label}-----", *lines, f"-----END {label}-----", ""]).encode()
 
 
 def _find_openssl() -> str | None:
@@ -124,16 +284,24 @@ def _find_openssl() -> str | None:
     return None
 
 
-def build_p12(dest: Path = P12_PATH, password: str = P12_PASSWORD) -> Path:
-    """Build a .p12 from Sideloadly's cert/key so the signing identity matches
-    the profile Sideloadly mints (same Team ID)."""
-    cert, key = sideloadly_identity()
+def _require_openssl() -> str:
     openssl = _find_openssl()
     if not openssl:
         raise SigningError(
             "openssl not found on PATH (Git for Windows ships it in "
             "C:\\Program Files\\Git\\mingw64\\bin)."
         )
+    return openssl
+
+
+def build_p12(
+    dest: Path = P12_PATH, password: str = P12_PASSWORD, profile: Path | None = None
+) -> Path:
+    """Build a .p12 from Sideloadly's cert/key so the signing identity matches
+    the profile Sideloadly mints (same Team ID). `profile` supplies the
+    certificate on Sideloadly 0.80+, which writes no certificate file."""
+    openssl = _require_openssl()
+    cert, key = sideloadly_identity(profile, dest.with_name("sideloadly_cert.pem"))
     dest.parent.mkdir(exist_ok=True)
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
     proc = subprocess.run(
@@ -166,16 +334,8 @@ def build_p12(dest: Path = P12_PATH, password: str = P12_PASSWORD) -> Path:
 
 
 def parse_profile(data: bytes) -> dict:
-    """Pull the plist out of a CMS-signed .mobileprovision and summarize it.
-
-    A .mobileprovision is a PKCS#7 blob wrapping an XML plist; the plist sits
-    verbatim between the <?xml ...> and </plist> markers.
-    """
-    start = data.find(b"<?xml")
-    end = data.find(b"</plist>")
-    if start == -1 or end == -1:
-        raise SigningError("not a provisioning profile (no embedded plist)")
-    plist = plistlib.loads(data[start : end + len(b"</plist>")])
+    """Pull the plist out of a CMS-signed .mobileprovision and summarize it."""
+    plist = _profile_plist(data)
     ent = plist.get("Entitlements", {})
     app_id = ent.get("application-identifier", "")
     team_id = (plist.get("TeamIdentifier") or [""])[0]
@@ -338,17 +498,29 @@ def capture_profile(
 def _capture_from_device(
     udid: str | None, timeout: float, dest: Path, progress: Progress
 ) -> dict:
-    """Poll /var/MobileDevice/ProvisioningProfiles until a usable one shows up."""
+    """Poll /var/MobileDevice/ProvisioningProfiles until a usable one shows up.
+
+    Usable includes "this PC holds a key for it". The phone keeps every profile
+    it was ever given, and one minted with another Apple ID, on another PC or
+    with a replaced certificate can expire last (or tie: Apple pins re-signs to
+    the original window). Taking it failed at the .p12 on every retry, and
+    signing again, as that error says to, could lose to it again.
+    """
     deadline = time.time() + timeout
     prompted = False
     while True:
         best: tuple[dict, bytes] | None = None
+        foreign = False
+        unreadable: list[str] = []
         for data in _device_profiles(udid):
             try:
                 info = parse_profile(data)
             except SigningError:
                 continue  # some other app's profile, or one we can't read
             if not profile_is_valid(info, udid)[0]:
+                continue
+            if not _has_key_for(data, unreadable):
+                foreign = True
                 continue
             # Several WDA profiles can coexist; the newest expiry is this mint.
             if best is None or _expires_at(info) > _expires_at(best[0]):
@@ -360,6 +532,9 @@ def _capture_from_device(
             info["source"] = "phone: /var/MobileDevice/ProvisioningProfiles"
             progress("captured", f"read profile '{info['name']}' off the phone")
             return info
+        # A damaged key file and a stranger's profile look the same from here,
+        # and "signed with another Apple ID" is the wrong hunt for the first.
+        bad_keys = "; ".join(dict.fromkeys(unreadable))
         left = int(deadline - time.time())
         if left <= 0:
             break
@@ -369,9 +544,30 @@ def _capture_from_device(
                 f"click Start in Sideloadly - {left // 60}m {left % 60:02d}s left",
             )
         else:
-            progress("waiting", "armed - click Start in Sideloadly now")
+            why = ""
+            if bad_keys:
+                why = f" (could not read a Sideloadly key: {bad_keys})"
+            elif foreign:
+                why = (
+                    " (this PC has no key for the profile on the phone, so it "
+                    "needs a new one)"
+                )
+            progress("waiting", f"armed - click Start in Sideloadly now{why}")
             prompted = True
         time.sleep(3)
+    if bad_keys:
+        raise SigningError(
+            "the phone has a WebDriverAgent profile, but no Sideloadly key on "
+            f"this PC could be matched to it. Could not read: {bad_keys}. Signing "
+            "WDA in Sideloadly again should write a new key; then retry."
+        )
+    if foreign:
+        raise SigningError(
+            "the phone has a WebDriverAgent profile, but no Sideloadly key on "
+            "this PC matches it: it was signed with another Apple ID or on "
+            "another PC, and no new one arrived during the wait. Run fix-input "
+            "again and click Start in Sideloadly here while it waits."
+        )
     raise SigningError(
         "no usable WebDriverAgent profile on the phone. Click Start in Sideloadly "
         "during the wait so Apple mints one, or pass a profile directly: "
@@ -428,7 +624,7 @@ def fix_input(  # noqa: vulture  (viewer worker + dispatched by name from run.py
     timeout: float = 600.0,
     progress: Progress = _noop,
 ) -> dict:
-    """End to end: build p12, capture (or accept) the profile, re-sign, bring up.
+    """End to end: capture (or accept) the profile, build p12, re-sign, bring up.
 
     Returns {"ok": bool, "step": str, "message": str}. `progress(step, message)`
     is called at each stage so a CLI or the viewer can show live status.
@@ -478,9 +674,10 @@ def fix_input(  # noqa: vulture  (viewer worker + dispatched by name from run.py
             pending.parent.mkdir(exist_ok=True)
             pending.write_bytes(data)
         else:
-            progress("p12", "building signing identity from Sideloadly cert")
-            build_p12()
-            p12_path, p12_password = P12_PATH, P12_PASSWORD
+            # Before the capture, not inside build_p12 after it: the capture can
+            # ask for a Sideloadly sign and wait ten minutes, and a bare
+            # Sideloadly install does not run until the re-sign that needs this.
+            _require_openssl()
             if profile is not None:
                 data = profile.read_bytes()
                 info = parse_profile(data)
@@ -502,6 +699,18 @@ def fix_input(  # noqa: vulture  (viewer worker + dispatched by name from run.py
                 info = capture_profile(
                     udid, timeout=timeout, dest=pending, progress=progress
                 )
+            # AFTER the profile, not before: Sideloadly 0.80+ keeps the
+            # certificate only inside it, and on a fresh PC the key itself is
+            # created by the very Sideloadly sign the capture can prompt for.
+            progress("p12", "building signing identity from Sideloadly's key")
+            try:
+                build_p12(profile=pending)
+            except Exception:
+                # Nothing was signed, so nothing is pending. A leftover here
+                # means "a sign started and never committed" to its readers.
+                pending.unlink(missing_ok=True)
+                raise
+            p12_path, p12_password = P12_PATH, P12_PASSWORD
 
         bundleid = info.get("bundle_id")
         if bundleid == "*":  # wildcard profile: keep the app's own id

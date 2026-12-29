@@ -26,13 +26,17 @@ def test_tunnel_running_rejects_stale_userspace_listener(monkeypatch):
     assert device.tunnel_running() is False
 
 
+_RSD_SERVICES = '{"com.apple.mobile.lockdown.remote.trusted":{"Port":49360}}'
+
+
 def test_tunnel_running_accepts_live_userspace_listener(monkeypatch):
     record = '[{"address":"fd00::1","rsdPort":64313,"userspaceTunPort":60106}]'
     calls = []
 
     def run(args, **_kwargs):
         calls.append(args)
-        return SimpleNamespace(stdout=record, stderr="", returncode=0)
+        out = record if args == ["tunnel", "ls"] else _RSD_SERVICES
+        return SimpleNamespace(stdout=out, stderr="", returncode=0)
 
     monkeypatch.setattr(device, "_run", run)
     closed = []
@@ -47,10 +51,12 @@ def test_tunnel_running_accepts_live_userspace_listener(monkeypatch):
     monkeypatch.setattr(device.socket, "create_connection", lambda *_args, **_kwargs: Connection())
     assert device.tunnel_running() is True
     assert closed == [True]
-    assert calls == [["tunnel", "ls"], ["image", "list"]]
+    # `rsd ls` and not `image list`: go-ios runs the latter over plain usbmux,
+    # so it says nothing about the tunnel.
+    assert calls == [["tunnel", "ls"], ["rsd", "ls"]]
 
 
-@pytest.mark.parametrize("answer", ["error", "timeout"])
+@pytest.mark.parametrize("answer", ["error", "timeout", "no services"])
 def test_tunnel_running_rejects_live_listener_with_dead_phone_route(
     monkeypatch, answer
 ):
@@ -60,7 +66,9 @@ def test_tunnel_running_rejects_live_listener_with_dead_phone_route(
         if args == ["tunnel", "ls"]:
             return SimpleNamespace(stdout=record, stderr="", returncode=0)
         if answer == "timeout":
-            raise subprocess.TimeoutExpired("ios image list", 3)
+            raise subprocess.TimeoutExpired("ios rsd ls", 3)
+        if answer == "no services":  # go-ios 1.2.1 after a failed handshake
+            return SimpleNamespace(stdout="{}", stderr="", returncode=0)
         return SimpleNamespace(stdout="", stderr="", returncode=1)
 
     monkeypatch.setattr(device, "_run", run)

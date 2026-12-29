@@ -300,8 +300,7 @@ def tunnel_listed() -> bool:  # noqa: vulture  (called from admin.py, outside th
 def tunnel_running(timeout: float = 15.0) -> bool:  # noqa: vulture  (called from admin.py/viewer.py, outside this commit)
     """Does the phone answer through a tunnel? `timeout` covers all the checks
     here, so start_tunnel()'s readiness poll can hand each probe only the budget
-    it has left. The default matches ddi_mounted(), which asks the phone the same
-    question."""
+    it has left. The default matches ddi_mounted()'s."""
     deadline = time.monotonic() + timeout
     for record in _tunnel_records(timeout):
         # go-ios keeps listing a tunnel after its userspace listener died.
@@ -317,13 +316,19 @@ def tunnel_running(timeout: float = 15.0) -> bool:  # noqa: vulture  (called fro
                     pass
             except (OSError, ValueError):
                 continue
-        # A live listener can still have lost its route to the phone. `image
-        # list` uses that route and exits 0 without a mounted image too.
+        # A live listener can still have lost its route to the phone. `rsd ls`
+        # does the RSD handshake through the tunnel and needs no developer image.
+        # Not `image list`: go-ios runs that over plain usbmux and lockdown, so it
+        # says nothing about the tunnel. go-ios 1.2.1 exits 0 after a failed
+        # handshake, so a service must be listed too.
         left = deadline - time.monotonic()
         if left <= 0:
             return False
         try:
-            if _run(["image", "list"], timeout=left).returncode == 0:
+            proc = _run(["rsd", "ls"], timeout=left)
+            if proc.returncode == 0 and any(
+                obj and not obj.get("level") for obj in _json_lines(proc.stdout)
+            ):
                 return True
         except (DeviceError, subprocess.TimeoutExpired):
             continue

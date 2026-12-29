@@ -8,7 +8,9 @@ mcp>=1.9,<2
 # service, so this is the only way to get the bytes `ios sign app --profile`
 # demands (docs/ERRORS.md, 2026-08-16). Imported lazily inside signing.py, so
 # driving the phone never loads it.
-pymobiledevice3>=10.8
+# It also mounts the iOS 27 developer image when go-ios cannot (device.py). 10.8 has
+# no iOS 27 mount; 11.20.2 is the version that mounted it on iOS 27.0.1.
+pymobiledevice3>=11.20.2
 # Matches Sideloadly 0.80's key to the certificate inside the provisioning
 # profile (0.80 writes no certificate file). Already installed with
 # pymobiledevice3, which depends on it; listed because signing.py imports it

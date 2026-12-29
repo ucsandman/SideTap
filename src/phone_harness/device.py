@@ -320,6 +320,8 @@ def _pmd3(args: list[str], timeout: float) -> subprocess.CompletedProcess:
         [sys.executable, "-m", "pymobiledevice3", *args, *([f"--udid={udid}"] if udid else [])],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=timeout,
         creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
     )

@@ -135,6 +135,7 @@ def start() -> bool:
             stderr=subprocess.STDOUT,
             stdin=subprocess.DEVNULL,
             text=True,
+            encoding="utf-8",
             errors="replace",
             bufsize=1,
             creationflags=flags,

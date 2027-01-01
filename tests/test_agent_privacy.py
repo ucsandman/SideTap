@@ -30,6 +30,7 @@ def phone(monkeypatch, tmp_path):
     if privacy:
         privacy._client.cache_clear()
     monkeypatch.setattr(config, "STATE_DIR", tmp_path)
+    (tmp_path / "agent-app.policy").write_text("ordinary " + APP, encoding="utf-8")
     monkeypatch.setattr(helpers, "_client", None)
     monkeypatch.setenv("SIDETAP_AGENT_APP", APP)
     monkeypatch.setenv("SIDETAP_AGENT_MODE", "control")
@@ -57,8 +58,10 @@ def phone(monkeypatch, tmp_path):
                 value = state.tree
         elif path not in {"actions", "settings", "launch"}:
             raise AssertionError(path)
+        if path == "actions" and hasattr(state, "gesture"):
+            state.gesture(kwargs["json"]["actions"][0]["actions"])
         if state.after == path:
-            state.app = PRIVATE
+            state.app = getattr(state, "destination", PRIVATE)
         return SimpleNamespace(status_code=200, json=lambda: {"value": value})
 
     monkeypatch.setattr(requests.Session, "request", request)
@@ -109,12 +112,16 @@ def test_sensitive_screen(phone, marker):
     assert "actions" not in phone.calls
 
 
-def test_transition_during_read(phone):
+@pytest.mark.parametrize("destination", [PRIVATE, None])
+def test_transition_during_read(phone, destination):
+    phone.destination = destination
     phone.after = "source?format=json"
     assert "Next" not in call("ocr")
 
 
-def test_batch_stops_and_never_attaches_cache(phone):
+@pytest.mark.parametrize("destination", [PRIVATE, None])
+def test_batch_stops_and_never_attaches_cache(phone, destination):
+    phone.destination = destination
     helpers.ocr()  # warm the human cache
     phone.after = "actions"
     tap = {"tool": "tap", "args": {"x": 1, "y": 2}}
@@ -193,7 +200,72 @@ def test_inconclusive_source_denies_action(phone, tree):
     assert "actions" not in phone.calls
 
 
-def test_transition_before_dispatch(phone):
+@pytest.mark.parametrize("destination", [PRIVATE, None])
+def test_transition_before_dispatch(phone, destination):
+    phone.destination = destination
     phone.after = "source?format=json"
     assert "privacy" in call("tap", x=1, y=2)
     assert "actions" not in phone.calls
+
+
+@pytest.mark.parametrize("select_tool", [False, True])
+def test_canvas_workflow(phone, select_tool):
+    """A known 200-point canvas, either ready to draw or needing a tool."""
+    strokes = [((40, 120), (80, 40)), ((80, 40), (120, 120)), ((120, 120), (40, 120))]
+    pending = list(strokes)
+    saved = []
+    button = phone.tree["children"][0]
+    button["label"] = "Pencil" if select_tool else "Done"
+    button["rect"].update(x=150, y=5)
+
+    def gesture(actions):
+        moves = [(a["x"], a["y"]) for a in actions if a["type"] == "pointerMove"]
+        if moves == [(160, 10)] and button["label"] == "Pencil":
+            button["label"] = "Done"
+        elif pending and button["label"] == "Done" and tuple(moves) == pending[0]:
+            saved.append(pending.pop(0))
+        elif not pending and moves == [(160, 10)] and button["label"] == "Done":
+            button["label"] = "Close"
+        else:
+            pytest.fail("unexpected device gesture")
+
+    phone.gesture = gesture
+    steps = [{"tool": "swipe", "args": dict(x1=x, y1=y, x2=a, y2=b)}
+             for (x, y), (a, b) in strokes]
+    if select_tool:
+        steps.insert(0, {"tool": "tap_text", "args": {"text": "Pencil", "exact": True}})
+    steps.extend([{"tool": "tap_text", "args": {"text": "Done", "exact": True}},
+                  {"tool": "ocr"}])
+    result = call("act", steps=steps)
+    if select_tool:
+        assert "privacy" in result and not saved and "actions" not in phone.calls
+        return
+    assert saved == strokes and button["label"] == "Close" and "Close" in result
+    assert SECRET not in result
+
+
+@pytest.mark.parametrize("target", [PRIVATE, "org.example.unclassified"])
+def test_grant_alone_does_not_reclassify_app(phone, monkeypatch, target):
+    if target == PRIVATE:
+        (config.STATE_DIR / "agent-app.policy").write_text("protected " + target, encoding="utf-8")
+    phone.app = target
+    monkeypatch.setenv("SIDETAP_AGENT_APP", target)
+    assert "privacy" in call("ocr")
+    assert "privacy" in call("tap", x=10, y=20)
+    assert not phone.calls
+
+
+@pytest.mark.parametrize("record", [None, b"ordinary *", b"ordinary org.example.canvas.extra",
+                                    b"ordinary org.example.canvas\nprotected org.example.canvas",
+                                    b"\xff"])
+def test_policy_change_revokes_warm_client(phone, record):
+    assert "Next" in call("ocr")
+    policy = config.STATE_DIR / "agent-app.policy"
+    if record is None:
+        policy.unlink()
+    else:
+        policy.write_bytes(record)
+    phone.calls.clear()
+    assert "privacy" in call("current_app")
+    assert "privacy" in call("tap", x=1, y=2)
+    assert not phone.calls

@@ -1,6 +1,9 @@
 # SideTap
 
-> **Draft privacy restriction.** Phone tools are blocked by default on MCP,
+> **Experimental privacy preview. Release on hold.** This branch does not
+> support most agent workflows or isolate arbitrary local code. Screenshots,
+> launch, messaging and typing remain unavailable even with consent.
+> Phone tools are blocked by default on MCP,
 > pre-imported stdin helpers and the viewer debug console. This overrides the
 > broader examples and tool catalog below. See [agent privacy](docs/agent-privacy.md)
 > for the available subset and local consent settings.

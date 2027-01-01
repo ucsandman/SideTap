@@ -883,7 +883,9 @@ def test_parse_console_rejects(line):
         viewer._parse_console(line)
 
 
-def test_console_endpoint_runs_whitelisted_helper(base_url, monkeypatch):
+def test_console_endpoint_runs_whitelisted_helper(base_url, monkeypatch, tmp_path):
+    monkeypatch.setattr("phone_harness.config.STATE_DIR", tmp_path)
+    (tmp_path / "agent-app.policy").write_text("ordinary org.example.canvas", encoding="utf-8")
     monkeypatch.setenv("SIDETAP_AGENT_APP", "org.example.canvas")
     monkeypatch.setenv("SIDETAP_AGENT_MODE", "read")
 
@@ -924,7 +926,9 @@ def test_console_endpoint_non_dict_body_returns_500(base_url):
     assert "error" in r.json()
 
 
-def test_console_endpoint_scrubs_helper_error(base_url, monkeypatch):
+def test_console_endpoint_scrubs_helper_error(base_url, monkeypatch, tmp_path):
+    monkeypatch.setattr("phone_harness.config.STATE_DIR", tmp_path)
+    (tmp_path / "agent-app.policy").write_text("ordinary org.example.canvas", encoding="utf-8")
     monkeypatch.setenv("SIDETAP_AGENT_APP", "org.example.canvas")
     monkeypatch.setenv("SIDETAP_AGENT_MODE", "read")
 

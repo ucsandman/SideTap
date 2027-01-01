@@ -9,7 +9,7 @@ import threading
 from contextvars import ContextVar
 from functools import lru_cache, wraps
 
-from . import trust
+from . import config, trust
 from .wda_client import WDAClient, WDAError, redact_actions, stop_engaged
 
 BLOCKED = "SideTap privacy: blocked or unable to verify screen. Check the local viewer."
@@ -21,6 +21,17 @@ _SENSITIVE = re.compile(
     r"security.?code|recovery|pin\b|keyboard|alert|textfield|(?:\d[ -]?){4,}", re.I
 )
 active: ContextVar[_AgentClient | None] = ContextVar("agent_client", default=None)
+
+
+def _require_ordinary(bundle):
+    # Independent local classification. Only one exact ordinary record is
+    # valid. Missing, protected, conflicting and malformed records all deny.
+    try:
+        record = (config.STATE_DIR / "agent-app.policy").read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        raise RuntimeError(BLOCKED) from None
+    if record.removesuffix("\n") != "ordinary " + bundle:
+        raise RuntimeError(BLOCKED)
 
 
 def _project(node, bundle, root=True):
@@ -51,6 +62,7 @@ class _AgentClient(WDAClient):
         self.bundle = bundle
 
     def check(self):
+        _require_ordinary(self.bundle)
         if super().active_app()["bundleId"] != self.bundle:
             raise ValueError
 
@@ -78,6 +90,7 @@ class _AgentClient(WDAClient):
                     _project(value, self.bundle)
                 elif value["bundleId"] != self.bundle:
                     raise ValueError
+            _require_ordinary(self.bundle)
         try:
             return super()._request(method, path, payload)
         except WDAError:
@@ -109,6 +122,7 @@ def guarded(fn):
                 or not (name in _READ or (mode == "control" and name in _CONTROL))):
             raise RuntimeError(BLOCKED)
         with _lock:
+            _require_ordinary(bundle)
             return dispatch(bundle, args, kwargs)
 
     def dispatch(bundle, args, kwargs):

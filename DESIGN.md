@@ -205,7 +205,7 @@ The system is flat and bordered by default. Nearly everything (buttons, chips, i
 The one control the whole system is built around (PRODUCT.md Design Principle 1). Same grammar on both surfaces.
 - **At rest:** transparent background, Stop Red border and text, bold, uppercase, letter-spaced (0.1em on the viewer, 0.08em on the landing page). On the viewer it spans the full width of the control column, the widest, most prominent button on the page.
 - **Engaged:** solid Stop Red fill, white text, plus a red glow ring (`0 0 0 3px rgba(248,81,73,.22)`). The phone frame itself grows a matching red border and glow, and a floating "STOPPED" pill appears centered over it, so the state is visible even when not looking directly at the button.
-- **Landing-page demo:** the same button, genuinely wired up. Clicking it pauses the demo video and the simulated activity feed and prints "STOPPED, every agent action blocked" into the feed, mirroring the real product's behavior exactly. This is proof rather than a claim (PRODUCT.md Design Principle 2), built directly into the component.
+- **Landing-page demo:** the same button swaps two real screenshots, running and stopped, and the caption says that is all it does. It replaced a simulated activity feed on 2027-01-01: the page shows no invented activity.
 - **Never:** smaller than the busiest button on the page, any color but red, more than one click away, or positioned below content that could push it out of the initial view.
 
 ### Chips (viewer only)
@@ -235,6 +235,9 @@ The `phone-harness doctor` result, rendered as a row: a bold PASS or FAIL mark, 
 
 ### Approval Card (signature)
 The prompt-injection gate's UI: a Stop-Red-bordered card naming the contact, the exact message text, and why it is being asked ("It read your phone before asking to send this"), plus any heuristic flags, with Deny and Approve buttons of equal width. It appears inline in the side panel and also force-opens the shared overlay once per request; the one place in the system where a modal is used as a first resort, because the decision is genuinely blocking and irreversible once approved.
+
+### Field guide sheets (site only)
+Added 2027-01-01 for `site/guide.html` and shared with the landing page through `site/assets/site.css`. The structure follows the field guide recipe in Design Workbench V4: a ruled sheet per step, a numbered route, ruled term and answer rows instead of card grids, line drawings with one blue route through them, and a green "Done when" next to a neutral "what if not". The recipe's serif and paper palette were left out on purpose: Inter and the cockpit palette stay. Numbers appear only where order matters. The guide turns to ink on white when printed.
 
 ## 6. Do's and Don'ts
 

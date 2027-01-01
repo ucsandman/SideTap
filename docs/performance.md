@@ -52,6 +52,10 @@ Input checks on the same phone:
 - Text of 300 and 600 characters arrived complete at 30 to 4,400 characters a second.
   iOS capitalized the first letter in some runs, as it does for any keyboard.
 - Handing one touch to the phone takes 0.13 to 0.27 ms.
+- Enter to send in Messages took 631 to 820 ms for 2 to 41 characters (n=5), 1,458 ms
+  for a message ending in a quote mark, and 2,125 ms for 198 characters typed very fast.
+  All seven arrived whole, read back from the sent bubble.
+- Enter in the Settings search field, right after typing, took about 1.1 s (n=3).
 
 ### Targets
 
@@ -127,7 +131,8 @@ live.js       hardware decoder, canvas     mouse, wheel, trackpad, keyboard
 - **After a cable replug** the live picture comes back by itself. That was checked by
   hand once, without a stopwatch. The WebDriverAgent link agents use came back by itself
   too, a little over a minute after it dropped.
-- Not tested: iPad, other iPhones, Wi-Fi, and browsers other than Chrome.
+- Not tested: iPad, other iPhones, Wi-Fi, browsers other than Chrome, and Enter to send
+  in chat apps other than Messages or in green-bubble (SMS) threads.
 
 A native Windows window was considered and not built. Decode and paint take about
 2 ms in the browser, so there is almost nothing left for it to win.

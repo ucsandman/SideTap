@@ -177,7 +177,7 @@ _ACT_TOOLS["unlock"] = agent_privacy.guarded(helpers.unlock)
 # a decorated function. act() has no static caller: FastMCP invokes it.
 @server.tool()  # noqa: vulture  (reached only through the MCP tool registry)
 def act(steps: list[dict]) -> list[dict]:
-    """Run approved tools in order, for example a tap followed by ocr.
+    """Run approved tools in order in one round trip, e.g. a tap then ocr.
     Each step is {"tool": name, "args": {...}}
     using the other tools' names and arguments (screenshot excluded).
     Stops at the first failure; returns one {"tool", "ok", "result"|"error"}

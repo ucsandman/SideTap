@@ -1326,6 +1326,7 @@ _GATE_REFUSALS = {
 # At these values the worst case is the old wait plus exactly one extra read.
 _SEND_SCAN_TRIES = 2
 _SEND_SCAN_INTERVAL = 0.5
+_SEND_CHAIN = '**/XCUIElementTypeButton[`label ==[c] "send" AND visible == 1`]'
 
 
 def _send_gate(contact: str, text: str) -> None:
@@ -1356,7 +1357,19 @@ def _find_send_button(tries: int = _SEND_SCAN_TRIES) -> dict | None:
 
     `tries=1` is for the viewer's Enter key, where "no Send button" is the
     normal answer in every app but Messages and a retry would tax each Return.
+    It asks for that one button instead of reading the whole screen: 0.1-0.35s
+    against 1.7s in a Messages thread (docs/ERRORS.md, 2027-01-01).
     """
+    if tries == 1:
+        c = client()
+        eid = c.find_first(_SEND_CHAIN)
+        rect = c.element_rect(eid) if eid else {}
+        if not rect.get("width") or not rect.get("height"):
+            return None
+        return {
+            "x": rect["x"] + rect["width"] / 2,
+            "y": rect["y"] + rect["height"] / 2,
+        }
     for attempt in range(tries):
         sends = [
             e

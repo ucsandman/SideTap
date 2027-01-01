@@ -1434,12 +1434,14 @@ async function flushKeys() {
     if (Live.canType(text)) {
       if (!await Live.text(text)) await reportNotSent(null, text.length === 1
         ? '1 character' : text.length + ' characters');
+      typedAt = performance.now();
       return;
     }
     const r = await fetch('/api/type', {method:'POST', headers:{'Content-Type':'application/json'},
                               body: JSON.stringify({text})});
     await reportNotSent(r, text.length === 1 ? '1 character'
                                              : text.length + ' characters');
+    typedAt = performance.now();
   } catch (e) {
     showHint('Lost the link to the viewer (' + text.length + ' not sent).');
   } finally {
@@ -1452,6 +1454,7 @@ async function flushKeys() {
 // before it land first: flushKeys is async and may already be in flight, so
 // the Enter waits for the buffer to drain rather than racing it.
 let enterPending = false;
+let typedAt = -Infinity;   // when the phone last got characters from here
 async function sendEnter() {
   enterPending = true;
   if (keyBuf || keyBusy) { flushKeys(); return; }   // drained → flushKeys fires it
@@ -1465,7 +1468,10 @@ async function fireEnter() {
       if (!await Live.text('\n')) await reportNotSent(null, 'Enter');
       return;
     }
-    const r = await fetch('/api/enter', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
+    // Send shows up only after the phone drew the text, so say how fresh it is.
+    const ago = (performance.now() - typedAt) / 1000;
+    const r = await fetch('/api/enter', {method:'POST', headers:{'Content-Type':'application/json'},
+                              body: JSON.stringify(ago < 60 ? {typed_ago: ago} : {})});
     await reportNotSent(r, 'Enter');
     if (r.ok) {
       const j = await r.json();

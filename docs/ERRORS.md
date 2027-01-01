@@ -5,6 +5,19 @@ entries only. Newest first.
 
 ---
 
+## 2027-01-01 — Enter to send stalled for about 5 seconds
+
+- Symptom: everything in the real-time viewer was quick except Enter in Messages.
+- Cause: `/api/enter` read the whole screen to find the Send button (1.6-1.9 s in
+  a thread) and then tapped through WDA, which also waits for the app to go idle.
+- Fix: ask WDA for that one button (0.1-0.35 s) and tap it with the real-time
+  finger. Enter now takes 0.6-0.8 s, n=4, in a blank message; 1.8 s when it is the
+  first thing typed, because the virtual keyboard attaches first.
+- Trap: the slow read was hiding a race. Send appears only after the phone has
+  drawn the text, so one quick look right after typing finds nothing and Enter
+  becomes a line break. The page says how fresh the text is, and the server keeps
+  looking until 1 s after the last character.
+
 ## 2027-01-01 — real-time typing: capitals lost, then everything in capitals
 
 - Symptom: through the virtual keyboard "Ab" arrived as "ab". After fixing

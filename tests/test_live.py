@@ -20,7 +20,7 @@ import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from phone_harness import live, realtime, viewer  # noqa: E402
+from phone_harness import helpers, live, realtime, viewer  # noqa: E402
 
 JS = Path(live.__file__).with_name("live.js")
 HTML = Path(live.__file__).with_name("viewer.html")
@@ -416,3 +416,91 @@ def test_a_frame_crosses_the_server_within_10ms(world):
         ms.append((time.perf_counter() - began) * 1000)
     assert statistics.median(ms) < 10, ms
     page.close()
+
+
+# ---- Enter = Send, through /api/enter -----------------------------------------
+class Wda:
+    """The WebDriverAgent side of /api/enter."""
+
+    def __init__(self, appears_at_look=1):
+        self.looks, self.acts, self.at = 0, [], appears_at_look
+
+    def set_wait_for_idle(self, seconds):
+        self.acts.append(("idle", seconds))
+
+    def find_first(self, chain):
+        assert "Button" in chain and "send" in chain
+        self.looks += 1
+        return "id" if self.at and self.looks >= self.at else None
+
+    def element_rect(self, eid):
+        return {"x": 373, "y": 900, "width": 39, "height": 28}
+
+    def tap(self, x, y):
+        self.acts.append(("tap", x, y))
+
+    def type_text(self, text):
+        self.acts.append(("type", text))
+
+    def source(self):
+        raise AssertionError("Enter must not read the whole screen")
+
+
+def enter(world, monkeypatch, wda, body, watching=True):
+    monkeypatch.setattr(viewer.Handler, "client", wda)
+    monkeypatch.setattr(helpers, "client", lambda: wda)
+    monkeypatch.setattr(helpers, "_window_size", lambda: (440.0, 956.0))
+    if watching:
+        world.subs.append(realtime.Subscriber(lambda: None))
+    r = requests.post(f"http://127.0.0.1:{world.port}/api/enter", json=body, timeout=8)
+    return r
+
+
+def test_enter_finds_send_without_a_screen_read_and_taps_with_the_live_finger(
+    world, monkeypatch
+):
+    wda = Wda()
+    assert enter(world, monkeypatch, wda, {}).json() == {"ok": True, "sent": True}
+    touches = [s for s in world.sent if s[0] == "touch"]
+    assert [t[1] for t in touches] == [realtime.DOWN, realtime.UP]
+    x, y = touches[0][2][0]
+    assert abs(x - 392.5 / 440) < 1e-6 and abs(y - 914 / 956) < 1e-6
+    assert not any(a[0] in ("tap", "type") for a in wda.acts)
+
+
+def test_enter_right_after_typing_waits_for_the_send_button(world, monkeypatch):
+    wda = Wda(appears_at_look=4)
+    r = enter(world, monkeypatch, wda, {"typed_ago": 0.01})
+    assert r.json()["sent"] is True and wda.looks == 4
+
+
+def test_enter_long_after_typing_looks_once_and_returns(world, monkeypatch):
+    world.info["keymap"]["\n"] = (40, False)
+    wda = Wda(appears_at_look=0)
+    r = enter(world, monkeypatch, wda, {"typed_ago": 5})
+    assert r.json() == {"ok": True, "sent": False} and wda.looks == 1
+    assert ("text", "\n") in world.sent
+    assert not any(a[0] == "type" for a in wda.acts)
+
+
+def test_enter_without_the_live_path_uses_wda_once(world, monkeypatch):
+    wda = Wda()
+    assert enter(world, monkeypatch, wda, {}, watching=False).json()["sent"]
+    assert [a for a in wda.acts if a[0] == "tap"] == [("tap", 392.5, 914.0)]
+    assert not world.sent
+
+
+def test_an_unconfirmed_return_is_reported_and_not_typed_again(world, monkeypatch):
+    world.info["keymap"]["\n"] = (40, False)
+    world.answer = False
+    wda = Wda(appears_at_look=0)
+    r = enter(world, monkeypatch, wda, {})
+    assert r.status_code >= 400
+    assert not any(a[0] == "type" for a in wda.acts)
+
+
+def test_stop_keeps_enter_off_the_live_finger(world, monkeypatch):
+    world.stop["on"] = True
+    wda = Wda()
+    enter(world, monkeypatch, wda, {})
+    assert not [s for s in world.sent if s[0] == "touch"]  # WDA refuses and says why

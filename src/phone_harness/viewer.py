@@ -145,6 +145,9 @@ def _human_gesture(client):
                     pass
 
 
+# How long after the last typed character a Send button may still be on its way.
+_SEND_APPEARS = 1.0
+
 # Last good /api/status payload. Served while a gesture holds _ACTION_LOCK so
 # the browser's poll doesn't queue requests inside WDA mid-sequence (unlock is
 # timing-sensitive: added latency lets the lock screen fall back asleep).
@@ -1005,18 +1008,32 @@ class Handler(BaseHTTPRequestHandler):
                 # it so), else a Return. Shift+Enter / Ctrl+Enter never come
                 # here — the page types "\n" for those. One look, no retry:
                 # outside Messages "no Send button" is the normal answer and
-                # the retry would tax every Return. NOT a helper or MCP tool:
+                # the retry would tax every Return. The exception is text typed
+                # a moment ago: the button only appears once the phone has drawn
+                # it, so keep looking until _SEND_APPEARS after the last
+                # character, or a quick "ok" + Enter becomes a line break. The
+                # tap uses the real-time finger when it is on.
+                # NOT a helper or MCP tool:
                 # an agent reaching a Send tap after type_text would skip the
                 # approval gate, which is why send_message owns that tap.
                 from . import helpers
 
-                with _action_slot():
+                age = payload.get("typed_ago")
+                wait = 0.0 if age is None else _SEND_APPEARS - float(age)
+                until = time.monotonic() + min(wait, _SEND_APPEARS)
+                with _human_gesture(self.client):
                     helpers._invalidate_tree()
                     with trust.internal():  # a bookkeeping read; the human typed this
                         send = helpers._find_send_button(tries=1)
+                        while not send and time.monotonic() < until:
+                            time.sleep(0.05)
+                            send = helpers._find_send_button(tries=1)
                     if send:
-                        self.client.tap(float(send["x"]), float(send["y"]))
-                    else:
+                        x, y = float(send["x"]), float(send["y"])
+                        w, h = helpers._window_size() if live.watching() else (0, 0)
+                        if not (w and h and live.tap(x / w, y / h)):
+                            self.client.tap(x, y)
+                    elif not live.type_now("\n"):
                         self.client.type_text("\n")
                 self._json({"ok": True, "sent": bool(send)})
             elif path == "/api/clipboard":

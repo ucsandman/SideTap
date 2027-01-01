@@ -132,6 +132,12 @@ python launch.py
 
 Your phone screen appears in the browser. Click it — the phone taps.
 
+**iOS 27 or later?** The picture switches to real time by itself a second or two
+after the page opens. Press **Speed** under it to check: it shows about 60 frames
+a second while something moves. If it says "Standard stream" it also says why. After an
+update of SideTap, run `pip install -r requirements.txt` again, because real time
+needs a newer pymobiledevice3. Use Chrome, the browser it was tested in. Details: [performance.md](performance.md).
+
 Day-to-day notes:
 
 - Phone locked? Set `PHONE_PASSCODE` in `.env` (copy `.env.example`), then the

@@ -10,7 +10,9 @@ mcp>=1.9,<2
 # driving the phone never loads it.
 # It also mounts the iOS 27 developer image when go-ios cannot (device.py). 10.8 has
 # no iOS 27 mount; 11.20.2 is the version that mounted it on iOS 27.0.1.
-pymobiledevice3>=11.20.2
+# Real-time mode (realtime.py) is built on its screen stream and virtual touch
+# and keyboard; 11.85.1 is the version that was measured on a phone.
+pymobiledevice3>=11.85.1
 # Matches Sideloadly 0.80's key to the certificate inside the provisioning
 # profile (0.80 writes no certificate file). Already installed with
 # pymobiledevice3, which depends on it; listed because signing.py imports it

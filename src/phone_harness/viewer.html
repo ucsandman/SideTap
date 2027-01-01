@@ -50,6 +50,19 @@
   #screen { display:block; height:100%; width:auto; max-width:100%;
             background:#000; cursor:crosshair; user-select:none; -webkit-user-drag:none; touch-action:none; }
   #screen.dead { opacity:.25; }
+  /* The real-time picture (live.js) takes the still's place while it runs. */
+  #live { display:none; height:100%; width:auto; max-width:100%; background:#000;
+          cursor:crosshair; user-select:none; touch-action:none; }
+  #screen-wrap.live #live { display:block; }
+  /* Landscape: the width is what runs out, so the height follows it. */
+  #screen-wrap.wide { height:auto; width:100%; }
+  #screen-wrap.wide #live { width:100%; height:auto; }
+  /* Only where the columns can spare it: a clipped edge could hide STOP. */
+  @media (min-width:1400px) { #phone-pane:has(#screen-wrap.wide) { width:min(46vw, 956px); } }
+  #screen-wrap.live #screen { display:none; }
+  #live-stats { position:absolute; left:10px; top:10px; padding:6px 9px; border-radius:8px;
+                background:rgba(0,0,0,.72); color:#e6edf3; font:11px/1.5 ui-monospace,Consolas,monospace;
+                white-space:pre; pointer-events:none; }
   #tap-dot { position:absolute; width:22px; height:22px; border-radius:50%; border:2px solid var(--accent); background:rgba(68,147,248,.35); transform:translate(-50%,-50%); pointer-events:none; opacity:0; transition:opacity .5s; }
   /* The swipe echo. A drag's only feedback was a dot at its START point AFTER
      release, and the wheel flick had none at all — flushWheel fetches
@@ -461,6 +474,8 @@
     <div id="screen-slot">
       <div id="screen-wrap">
         <img id="screen" alt="phone screen" src="/api/screenshot">
+        <canvas id="live" aria-label="phone screen, real time"></canvas>
+        <div id="live-stats" hidden></div>
         <div id="tap-dot"></div>
         <div id="hold-ring"></div>
         <div id="swipe-echo"></div>
@@ -475,6 +490,7 @@
         <button id="btn-notifs" hidden>▾ Notifs</button>
         <button id="btn-control" hidden>▾ Control</button>
         <button id="btn-shot" title="Download the screen as phone.png. Ctrl+Shift+S copies it to the clipboard instead.">Save screenshot</button>
+        <button id="btn-speed" aria-pressed="false" title="Show frame rate, delay and resource use over the picture">Speed</button>
         <button id="btn-refresh">Refresh checks</button>
         <button id="btn-up" hidden>Restart link</button>
         <button id="btn-fix" hidden>Fix input</button>
@@ -650,6 +666,7 @@
       </div>
     </div>
   </div>
+<script src="/live.js"></script>
 <script>
 const screen = document.getElementById('screen');
 const dot = document.getElementById('tap-dot');
@@ -663,6 +680,9 @@ async function getJSON(url, opts) {
 
 let inputEnabled = false;
 let streaming = false;
+// Touch works through either path: WDA (inputEnabled) or the real-time engine,
+// which needs neither WDA nor its 7-day signature.
+const canTouch = () => inputEnabled || Live.on;
 // One /api/status at a time. On a wedged link the handler runs the client's
 // full 10s inside orientation() while setInterval keeps firing every 5s, so
 // four of them stack up, each firing its own request into a WDA that serves
@@ -762,7 +782,7 @@ async function reportNotSent(resp, what) {
 
 // WDA's MJPEG server pushes ~15fps video; polling go-ios PNGs is the fallback.
 function startStream(port) {
-  if (streaming) return;
+  if (streaming || Live.on) return;   // one picture at a time over the cable
   streaming = true;
   screen.onload = null;
   screen.onerror = () => { streaming = false; setTimeout(poll, 500); };
@@ -811,7 +831,9 @@ async function loadStatus() {
       // so the clock can run for hours with nothing being tried. The wedge's
       // own repair is not lost with it: btn-up stays visible in every failing
       // state and the checks panel names the wedge.
-      document.getElementById('click-hint').textContent = stalled
+      document.getElementById('click-hint').textContent = Live.on
+        ? 'Real time. Click, drag, scroll and type as if you held it.'
+        : stalled
         ? 'The phone has not answered for over a minute — this picture is frozen.'
         : inputEnabled
         ? 'Click to tap · drag to swipe · type to send keys.'
@@ -832,8 +854,8 @@ async function loadStatus() {
       document.getElementById('btn-up').hidden = inputEnabled;
     }
     // Gesture shortcuts and the paste box need the input driver.
-    document.getElementById('btn-notifs').hidden = !inputEnabled;
-    document.getElementById('btn-control').hidden = !inputEnabled;
+    document.getElementById('btn-notifs').hidden = !canTouch();
+    document.getElementById('btn-control').hidden = !canTouch();
     document.getElementById('paste-row').hidden = !inputEnabled;
     updateActionAvail();
     // Loud by default: WDA has no auth, so exposure is a banner, not a tab.
@@ -848,7 +870,7 @@ async function loadStatus() {
 
 // Refresh the still image one request at a time (never overlapping).
 function poll() {
-  if (streaming) return;
+  if (streaming || Live.on) return;
   screen.onload = screen.onerror = () => { if (!streaming) setTimeout(poll, 900); };
   screen.src = '/api/screenshot?t=' + Date.now();
 }
@@ -1100,6 +1122,7 @@ window.addEventListener('load', () => {
   // susceptible to WDA heavy-tail wedges). The viewer still calls loadPhone
   // once on load so the UI is populated.
   fetch('/api/config').then(r => r.json()).then(cfg => {
+    if (cfg.live) startLive();
     const s = Number(cfg.phone_poll_seconds) || 0;
     if (s > 0) {
       setInterval(loadPhone, Math.max(1000, Math.round(s * 1000)));
@@ -1116,6 +1139,42 @@ window.addEventListener('load', () => {
     refit = setTimeout(() => { renderAppChips(); renderThread(); }, 150);
   });
 });
+
+// Real-time mode takes over the moment its first frame is on screen and hands
+// the picture back to MJPEG the moment it stops, so there is never a blank pane.
+function startLive() {
+  Live.init({
+    canvas: document.getElementById('live'),
+    wrap: document.getElementById('screen-wrap'),
+    box: document.getElementById('live-stats'),
+    changed: () => {
+      if (Live.on) {
+        cancelHold(); drag = null;
+        screen.onload = screen.onerror = null;
+        screen.src = '';
+        streaming = false;
+        hintHoldUntil = 0;
+      } else {
+        poll();
+      }
+      updateActionAvail();
+      loadStatus();
+    },
+  });
+}
+function showSpeed(open) {
+  document.getElementById('live-stats').hidden = !open;
+  document.getElementById('btn-speed').setAttribute('aria-pressed', String(open));
+  Live.measure = open;     // touch-to-picture is only measured while shown
+  Live.drawStats();
+}
+document.getElementById('btn-speed').onclick = (ev) => {
+  const open = document.getElementById('live-stats').hidden;
+  localStorage.setItem('speed', open ? '1' : '');
+  showSpeed(open);
+  if (ev.detail > 0) ev.currentTarget.blur();   // keys go back to the phone
+};
+showSpeed(!!localStorage.getItem('speed'));
 
 // A hidden tab still pulls ~334 KB/s of MJPEG video plus two phone-touching
 // polls (loadStatus, loadPhone), contending with an agent's own WDA session
@@ -1371,6 +1430,12 @@ async function flushKeys() {
   const text = keyBuf; keyBuf = '';
   keyBusy = true;
   try {
+    // Same buffer, same one-at-a-time rule, same report: only the road differs.
+    if (Live.canType(text)) {
+      if (!await Live.text(text)) await reportNotSent(null, text.length === 1
+        ? '1 character' : text.length + ' characters');
+      return;
+    }
     const r = await fetch('/api/type', {method:'POST', headers:{'Content-Type':'application/json'},
                               body: JSON.stringify({text})});
     await reportNotSent(r, text.length === 1 ? '1 character'
@@ -1396,6 +1461,10 @@ async function fireEnter() {
   if (!enterPending) return;
   enterPending = false;
   try {
+    if (!inputEnabled && Live.canType('\n')) {   // no WDA to look for a Send button
+      if (!await Live.text('\n')) await reportNotSent(null, 'Enter');
+      return;
+    }
     const r = await fetch('/api/enter', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
     await reportNotSent(r, 'Enter');
     if (r.ok) {
@@ -1414,6 +1483,10 @@ async function sendArrowKey(key) {
   try {
     while (arrowBuf.length) {
       const next = arrowBuf.shift();
+      if (Live.canType(' ')) {
+        if (await Live.key(next)) continue;
+        await reportNotSent(null, 'a key'); break;
+      }
       const r = await fetch('/api/key', {method:'POST', headers:JSON_HDR,
                                 body: JSON.stringify({key: next})});
       // Stop the drain on the first refusal instead of firing the rest at a
@@ -1524,6 +1597,7 @@ window.addEventListener('paste', async (ev) => {
   }
 });
 window.addEventListener('keydown', (ev) => {
+  const inputEnabled = canTouch();   // either road to the phone will do here
   if (ovOpen) {
     if (ev.key === 'Escape') { ev.preventDefault(); closeOverlay(); }
     return;
@@ -1631,6 +1705,9 @@ document.getElementById('btn-stop').onclick = async () => {
 // silently do nothing. Guard first, then set the label, then send.
 document.getElementById('btn-home').onclick = () => {
   if (phoneBusy()) return;   // something else already holds the phone
+  // The phone's own Home button: leaves an app, and from the Home Screen goes to
+  // page 1 by itself, so there is nothing to walk and nothing to wait for.
+  if (Live.button('home')) { schedulePhoneRefresh(); return; }
   return withBusy('GOING HOME', async () => {
     const r = await fetch('/api/home', {method:'POST', headers:JSON_HDR, body:'{}'});
     if (r.ok) { schedulePhoneRefresh(); return; }
@@ -1656,6 +1733,7 @@ document.getElementById('btn-unlock').onclick = async () => {
   btn.disabled = false; btn.textContent = 'Unlock';
 };
 document.getElementById('btn-lock').onclick = async () => {
+  if (Live.button('lock')) { schedulePhoneRefresh(); return; }
   const btn = document.getElementById('btn-lock');
   btn.disabled = true; btn.textContent = 'Locking…';
   try {
@@ -1829,7 +1907,14 @@ document.getElementById('btn-lan-lock').onclick = (ev) => lockPorts(ev.currentTa
 // ---- edge-gesture shortcuts: reliable clicks for gestures that are nearly ---
 // impossible to land by dragging on a scaled-down screenshot.
 async function edgeSwipe(x1, y1, x2, y2, seconds = 0.3) {
-  if (!points || !inputEnabled) return;
+  if (!points || !canTouch()) return;
+  if (Live.on) {
+    if (phoneBusy()) return;
+    await Live.swipe(x1 / points.width, y1 / points.height,
+                     x2 / points.width, y2 / points.height, seconds);
+    schedulePhoneRefresh();
+    return;
+  }
   await gesturePost('/api/swipe', {x1, y1, x2, y2, seconds});
 }
 document.getElementById('btn-notifs').onclick = () =>       // pull from top-left
@@ -2788,7 +2873,10 @@ function updateActionAvail() {
     // "(Ctrl+Shift+B)" hotkey hint on g-back, the only place it is advertised.
     if (el && !el.dataset.busy) {
       if (el.dataset.tip === undefined) el.dataset.tip = el.title;
-      el.disabled = !inputEnabled; el.title = tip || el.dataset.tip;
+      // The gesture buttons also work through the real-time engine, without WDA.
+      const up = id in GESTURES ? canTouch() : inputEnabled;
+      const tip = up ? '' : 'Touch input is down — see checks';
+      el.disabled = !up; el.title = tip || el.dataset.tip;
     }
   });
   // #full-apps holds the same chips in the overlay; they drive the phone too.

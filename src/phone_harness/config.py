@@ -43,7 +43,7 @@ SIDETAP_UDID = get("SIDETAP_UDID")  # unset = first connected phone, as ever
 WDA_PORT = int(get("WDA_PORT", "8100") or "8100")
 MJPEG_PORT = int(get("MJPEG_PORT", "9100") or "9100")  # noqa: vulture
 
-WDA_URL = f"http://127.0.0.1:{WDA_PORT}"
+WDA_URL = f"http://127.0.0.1:{WDA_PORT}"  # noqa: vulture  (read by wda_client)
 
 # go-ios's tunnel agent HTTP port, shared by the tunnel it starts and every
 # go-ios call that looks the tunnel up. go-ios defaults to 60105, inside
@@ -51,7 +51,7 @@ WDA_URL = f"http://127.0.0.1:{WDA_PORT}"
 # boot, and a reserved port refuses the bind ("forbidden by its access
 # permissions"; 60103-60202 on 2026-10-01). Below 49152 nothing reserves it.
 # Not per-instance: the tunnel is one all-devices daemon.
-GO_IOS_AGENT_PORT = get("GO_IOS_AGENT_PORT", "28100") or "28100"
+GO_IOS_AGENT_PORT = get("GO_IOS_AGENT_PORT", "28100") or "28100"  # noqa: vulture  (read by device)
 
 
 # Optional overrides
@@ -95,6 +95,11 @@ WDA_TAP_HOLD_MS = int(get("WDA_TAP_HOLD_MS", "80") or "80")  # noqa: vulture  (r
 # synthesised keystrokes above some device-specific rate, and set_field_text's
 # read-back then makes send_message refuse a message that typed wrong.
 WDA_TYPING_FREQ = int(get("WDA_TYPING_FREQ", "60") or "60")  # noqa: vulture  (read by wda_client)
+
+# Real-time engine (realtime.py): "auto" uses it whenever the phone offers it
+# (iOS 27+ with its developer image) and falls back to the WDA stream otherwise;
+# "off" always uses the WDA stream.
+LIVE_ENGINE = (get("LIVE_ENGINE", "auto") or "auto").strip().lower()
 
 # Live-view stream tuning (measured on device: WDA captures ~34fps max; 50%
 # scale halves frame weight with no fps cost, and the viewer shows ~1100px max).

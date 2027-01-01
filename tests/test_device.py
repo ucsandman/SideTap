@@ -386,6 +386,8 @@ def test_netstat_memoized_within_one_run(monkeypatch):
         return _Proc("")
 
     monkeypatch.setattr(device.sys, "platform", "win32")
+    if not hasattr(device.subprocess, "CREATE_NO_WINDOW"):
+        monkeypatch.setattr(device.subprocess, "CREATE_NO_WINDOW", 0, raising=False)
     monkeypatch.setattr(device.subprocess, "run", fake_subprocess_run)
     with device.memoized_run():
         device.port_exposed_to_lan(8100)
@@ -466,6 +468,8 @@ def test_safe_kill_can_spare_the_process_tree(monkeypatch):
     # the tunnel and WDA dead.
     cmds = []
     monkeypatch.setattr(device.sys, "platform", "win32")
+    if not hasattr(device.subprocess, "CREATE_NO_WINDOW"):
+        monkeypatch.setattr(device.subprocess, "CREATE_NO_WINDOW", 0, raising=False)
     monkeypatch.setattr(device, "_pid_image", lambda pid: "python.exe")
     monkeypatch.setattr(
         device.subprocess, "run", lambda cmd, **kw: cmds.append((cmd, kw))

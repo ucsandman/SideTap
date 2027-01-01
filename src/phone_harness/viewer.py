@@ -53,7 +53,14 @@ _PHOTO_JOB = {
     "pulled": 0,
     "skipped": 0,
     "dest": "",
+    "failed": 0,
+    "cancelled": False,
 }
+# One native folder dialog at a time: a second one would stack invisibly.
+_PICK_LOCK = threading.Lock()
+# Previews per request, so one connection serves a screenful and no request
+# holds it for long.
+_THUMB_BATCH = 48
 
 # One phone gesture at a time: unlock() is a timed wake→swipe→type sequence,
 # and a tap/keystroke landing in the middle of it garbles both.
@@ -347,7 +354,7 @@ def _start_fix_input() -> dict:
         return dict(_FIX_JOB)
 
 
-def _photos_worker():
+def _photos_worker(files=None):
     from . import photos
 
     def progress(name):
@@ -357,7 +364,8 @@ def _photos_worker():
     # pull_photos reports its own failures as ok:False results; anything that
     # still escapes must flip running=False (same lesson as _fix_input_worker).
     try:
-        result = photos.pull_photos(progress=progress)
+        only = {} if files is None else {"files": files}
+        result = photos.pull_photos(progress=progress, **only)
     except Exception as exc:
         result = {
             "ok": False,
@@ -375,15 +383,20 @@ def _photos_worker():
             skipped=result["skipped"],
             dest=result["dest"],
             message="; ".join(errors[:3]),
+            failed=len(errors),
+            cancelled=result.get("cancelled", False),
         )
 
 
-def _start_photos() -> dict:
+def _start_photos(files=None) -> dict:
+    from . import photos
+
     with _PHOTO_LOCK:
         if _PHOTO_JOB["running"]:
             return dict(_PHOTO_JOB)
+        photos.CANCEL.clear()
         _PHOTO_JOB.update(running=True, message="listing camera roll…", ok=None)
-    threading.Thread(target=_photos_worker, daemon=True).start()
+    threading.Thread(target=_photos_worker, args=(files,), daemon=True).start()
     with _PHOTO_LOCK:
         return dict(_PHOTO_JOB)
 
@@ -840,6 +853,12 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/pull-photos":
                 with _PHOTO_LOCK:
                     self._json(dict(_PHOTO_JOB))
+            elif path == "/api/photos":
+                # The camera roll for the picker. AFC, never WDA, so like the
+                # pull itself it takes no _ACTION_LOCK.
+                from . import photos
+
+                self._json({**photos.list_photos(), **photos.dest_info()})
             elif path == "/api/actions":
                 self._json(_recent_actions())
             elif path == "/api/activity":
@@ -1131,7 +1150,49 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/fix-input":
                 self._json(_start_fix_input())
             elif path == "/api/pull-photos":
-                self._json(_start_photos())
+                from . import photos
+
+                files = payload.get("files")
+                if payload.get("cancel"):
+                    photos.CANCEL.set()
+                    with _PHOTO_LOCK:
+                        self._json(dict(_PHOTO_JOB))
+                elif "files" in payload and not (
+                    isinstance(files, list)
+                    and files
+                    and all(isinstance(f, str) for f in files)
+                ):
+                    # An empty pick must never fall through to "copy it all".
+                    self._json({"ok": False, "error": "pick at least one photo"}, 400)
+                else:
+                    self._json(_start_photos(files))
+            elif path == "/api/photo-thumbs":
+                from . import photos
+
+                paths = [str(p) for p in payload.get("paths") or []][:_THUMB_BATCH]
+                self._json({"thumbs": photos.thumbnails(paths)})
+            elif path == "/api/photos-folder":
+                # Opens the Windows folder dialog on this PC and waits for it.
+                # The page never sends a path: the human picks it in a window
+                # no web page can drive.
+                from . import photos
+
+                if not _PICK_LOCK.acquire(blocking=False):
+                    self._json(
+                        {"ok": False, "error": "The folder window is already open."},
+                        409,
+                    )
+                    return
+                try:
+                    picked = photos.pick_folder()
+                    if picked:
+                        photos.set_photos_dir(picked)
+                except (OSError, RuntimeError) as exc:
+                    self._json({"ok": False, "error": str(exc)})
+                    return
+                finally:
+                    _PICK_LOCK.release()
+                self._json({"ok": True, **photos.dest_info()})
             elif path == "/api/lock-ports":
                 result = _lock_ports()
                 # Re-probe once the UAC prompt has had time to be approved, so

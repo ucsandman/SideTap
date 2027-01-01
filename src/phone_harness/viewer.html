@@ -312,6 +312,41 @@
   .stext-row .stext-meta { display:flex; align-items:center; gap:var(--s1); flex-shrink:0; }
   .stext-row .stext-type { font-size:11px; color:var(--dim); font-family:var(--mono); }
   .stext-row .stext-copy { padding:3px 8px; font-size:11px; }
+
+  /* ---- photo picker overlay -------------------------------------------- */
+  #ov-panel:has(#photo-pick:not([hidden])) { width:min(1080px, 92vw); }
+  #photo-pick { display:flex; flex-direction:column; gap:var(--s2); height:calc(88vh - 112px); }
+  #pp-top, #pp-foot { flex:0 0 auto; display:flex; align-items:center; gap:var(--s2); }
+  #pp-top .chip.on { cursor:default; }
+  #pp-count { flex:1; text-align:right; white-space:nowrap; }
+  #pp-grid { flex:1 1 auto; min-height:0; overflow-y:auto; padding-right:var(--s1); }
+  .pp-month { display:flex; align-items:center; gap:var(--s2); padding:var(--s2) 0 var(--s1);
+              position:sticky; top:0; z-index:1; background:var(--panel); }
+  .pp-month b { font-weight:600; font-size:13px; }
+  .pp-month button { margin-left:auto; padding:3px 9px; font-size:12px; }
+  .pp-tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(112px, 1fr)); gap:var(--s1); }
+  .pp-tile { position:relative; display:block; padding:0; aspect-ratio:1; overflow:hidden;
+             background:var(--bg); border:2px solid transparent; border-radius:var(--r1); }
+  .pp-tile:hover { background:var(--bg); border-color:#465262; }
+  .pp-tile img { width:100%; height:100%; object-fit:cover; display:block; }
+  .pp-tile .nm { position:absolute; left:0; right:0; bottom:0; padding:12px 5px 3px; font-size:10.5px;
+                 text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+                 color:#fff; background:linear-gradient(transparent, rgba(0,0,0,.78)); }
+  .pp-tile .kind { position:absolute; left:5px; top:5px; padding:1px 5px; border-radius:4px; font-size:10px;
+                   font-weight:600; color:#fff; background:rgba(0,0,0,.62); }
+  .pp-tile .tick { position:absolute; right:5px; top:5px; width:20px; height:20px; border-radius:50%;
+                   font-size:12px; line-height:17px; color:transparent;
+                   border:1.5px solid rgba(255,255,255,.8); background:rgba(0,0,0,.35); }
+  .pp-tile[aria-pressed="true"] { border-color:var(--accent); }
+  .pp-tile[aria-pressed="true"] img { opacity:.72; }
+  .pp-tile[aria-pressed="true"] .tick { background:var(--accent); border-color:var(--accent); color:var(--bg); font-weight:700; }
+  #pp-foot { padding-top:var(--s2); border-top:1px solid var(--line); }
+  #pp-dest { flex:1; min-width:0; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #pp-free { flex:0 0 auto; }
+  #pp-dest.bad, #pp-note.bad { color:var(--warn); }
+  #pp-copy { border-color:rgba(68,147,248,.55); background:#182838; color:#cfe3ff; }
+  #pp-copy:hover:not(:disabled) { background:#1e3450; border-color:var(--accent); color:#e6f0ff; }
+  #pp-note { flex:0 0 auto; min-height:1.55em; overflow-wrap:anywhere; }
   .more-btn { flex:0 0 auto; align-self:flex-start; margin-top:var(--s1); border:0; background:none;
               padding:2px 0; font-size:12px; color:var(--dim); }
   .more-btn:hover { background:none; color:var(--accent); }
@@ -536,9 +571,9 @@
         <div class="dim gap-top">Passive reads only. Nothing here touches the phone.</div>
         <div class="sechead gap-top">
           <h2 class="sec">Photos</h2>
-          <button id="btn-photos" title="Copy new camera-roll photos and videos to this PC over the USB cable. Files already pulled are skipped, so re-running is cheap.">Pull to PC</button>
+          <button id="btn-photos" title="See the camera roll, tick the photos and videos you want, and choose the folder or drive they go to.">Browse…</button>
         </div>
-        <div class="dim" id="photos-note">Copies new camera-roll photos to this PC over USB. Works even while the agent is driving.</div>
+        <div class="dim" id="photos-note">Pick photos and videos and copy them to any folder or drive. Works even while the agent is driving.</div>
       </div>
       <div id="col-console" class="col">
         <button class="sec" id="debug-toggle">Debug ▸</button>
@@ -593,6 +628,24 @@
             <button id="btn-copy-all-screen" class="sec">📋 Copy all text</button>
           </div>
           <div id="screen-text-list"></div>
+        </div>
+        <div id="photo-pick" hidden>
+          <div id="pp-top">
+            <button class="chip on" data-show="all">All</button>
+            <button class="chip" data-show="photos">Photos</button>
+            <button class="chip" data-show="videos">Videos</button>
+            <span class="dim" id="pp-count"></span>
+            <button id="pp-all">Select all</button>
+          </div>
+          <div id="pp-grid"></div>
+          <div id="pp-foot">
+            <span id="pp-dest"></span>
+            <span class="dim" id="pp-free"></span>
+            <button id="pp-folder" title="Any folder on this PC or a plugged-in drive">Change folder…</button>
+            <button id="pp-stop" hidden>Stop copying</button>
+            <button id="pp-copy" disabled>Copy</button>
+          </div>
+          <div class="dim" id="pp-note" role="status"></div>
         </div>
       </div>
     </div>
@@ -807,7 +860,7 @@ function escapeHtml(s) {
 
 // ---- overlay controller: one shell, five hidden bodies, exactly one visible.
 let ovOpen = null;
-const OV_BODIES = ['doctor','fix-panel','setup','full-activity','full-apps','full-running','full-sends','full-console','full-approval','screen-text'];
+const OV_BODIES = ['doctor','fix-panel','setup','full-activity','full-apps','full-running','full-sends','full-console','full-approval','screen-text','photo-pick'];
 let ovReturnFocus = null;
 function openOverlay(id, title) {
   OV_BODIES.forEach(b => document.getElementById(b).hidden = b !== id);
@@ -2454,36 +2507,230 @@ document.getElementById('btn-read-thread').onclick = async () => {
   finally { delete btn.dataset.busy; btn.disabled = !inputEnabled; syncReadLabel(); }
 };
 renderThread();
-// ---- Pull photos: server-side background job, polled until done -----------
-// Deliberately NOT withBusy/phoneBusy: the pull is AFC file reads over USB,
-// never a gesture, so the phone stays fully usable while it runs — and a
-// first-ever pull of a big camera roll can take minutes, which is why the
-// server runs it in a thread instead of holding this fetch open.
-function photosNote(t) { document.getElementById('photos-note').textContent = t; }
-function renderPhotoJob(j) {
-  if (j.running) { photosNote(j.message ? 'Pulling ' + j.message + '…' : 'Pulling…'); return; }
-  if (j.ok === null) return;                       // never run this session
-  if (j.ok) {
-    photosNote('Pulled ' + j.pulled + ' new · ' + j.skipped + ' already synced → ' + j.dest
-               + (j.message ? ' (some files failed: ' + j.message + ')' : ''));
-  } else {
-    photosNote('Pull failed: ' + (j.message || 'is the phone plugged in and unlocked?'));
-  }
+// ---- Photo picker: browse the roll, tick, choose a folder, copy -----------
+// Deliberately NOT withBusy/phoneBusy: this is all AFC file reads over USB,
+// never a gesture, so the phone stays fully usable while it runs — and a big
+// copy takes minutes, which is why the server runs it in a thread and this
+// page only polls it.
+const ppEl = id => document.getElementById(id);
+let ppItems = [];             // newest first, as /api/photos sent them
+let ppRaw = '';               // that answer as text: an unchanged roll keeps its scroll
+let ppShow = 'all';
+let ppTiles = [];             // tiles on screen, in order (Shift+click ranges)
+let ppLast = null;            // the tile a Shift+click range starts from
+let ppWatching = false;
+const ppSel = new Set();      // item keys: files[0]
+const ppByKey = new Map();
+const ppThumbs = new Map();   // key -> data URL, or '' when the phone has none
+const ppWant = new Set();     // tiles in view still missing a preview
+let ppFetching = false;
+
+function ppSize(n) {
+  return n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? Math.round(n / 1e6) + ' MB'
+       : Math.ceil(n / 1e3) + ' KB';
 }
-document.getElementById('btn-photos').onclick = async () => {
-  const btn = document.getElementById('btn-photos');
-  btn.disabled = true; btn.textContent = 'Pulling…';
+function ppNote(text, bad) {
+  ppEl('pp-note').textContent = text;
+  ppEl('pp-note').classList.toggle('bad', !!bad);
+}
+function ppDest(j) {
+  ppEl('pp-dest').textContent = j.problem || 'Save to ' + j.dest;
+  ppEl('pp-free').textContent = j.free == null ? '' : ppSize(j.free) + ' free';
+  ppEl('pp-dest').title = j.dest;
+  ppEl('pp-dest').classList.toggle('bad', !!j.problem);
+}
+function ppSync() {           // everything that depends on what is ticked
+  let bytes = 0;
+  ppSel.forEach(k => bytes += ppByKey.get(k).size);
+  ppEl('pp-copy').textContent = ppSel.size ? 'Copy ' + ppSel.size + ' · ' + ppSize(bytes) : 'Copy';
+  ppEl('pp-copy').disabled = !ppSel.size || ppWatching;
+  const all = tiles => tiles.length > 0 && tiles.every(t => ppSel.has(t.dataset.k));
+  ppEl('pp-all').textContent = all(ppTiles) ? 'Clear all' : 'Select all';
+  ppEl('pp-grid').querySelectorAll('.pp-month button').forEach(b =>
+    b.textContent = all([...b.parentNode.nextSibling.children]) ? 'Clear' : 'Select');
+}
+function ppMark(tiles, on) {
+  tiles.forEach(t => {
+    if (on) ppSel.add(t.dataset.k); else ppSel.delete(t.dataset.k);
+    t.setAttribute('aria-pressed', on);
+  });
+  ppSync();
+}
+function ppToggleAll(tiles) { ppMark(tiles, !tiles.every(t => ppSel.has(t.dataset.k))); }
+
+// Previews load for tiles near the view only, one batch at a time.
+const ppSeen = new IntersectionObserver(entries => {
+  entries.forEach(e => { if (e.isIntersecting) ppWant.add(e.target); else ppWant.delete(e.target); });
+  ppFetch();
+}, {root: ppEl('pp-grid'), rootMargin: '300px'});
+function ppPaint(tile) {
+  const url = ppThumbs.get(tile.dataset.k);
+  if (url === undefined) return false;
+  if (url && !tile.querySelector('img')) {
+    const img = document.createElement('img');
+    img.alt = ''; img.src = url;
+    tile.prepend(img);
+  }
+  ppSeen.unobserve(tile); ppWant.delete(tile);
+  return true;
+}
+async function ppFetch() {
+  if (ppFetching) return;
+  ppFetching = true;
   try {
-    let j = await (await fetch('/api/pull-photos', {method:'POST', headers:JSON_HDR, body:'{}'})).json();
+    while (ppWant.size) {
+      const batch = [...ppWant].filter(t => !ppPaint(t)).slice(0, 24);
+      if (!batch.length) continue;
+      const keys = batch.map(t => t.dataset.k);
+      const j = await getJSON('/api/photo-thumbs', {method:'POST', headers:JSON_HDR,
+                                                    body: JSON.stringify({paths: keys})});
+      keys.forEach(k => ppThumbs.set(k, j.thumbs[k] ? 'data:image/jpeg;base64,' + j.thumbs[k] : ''));
+      batch.forEach(ppPaint);
+    }
+  } catch (e) { ppWant.clear(); }   // phone gone: names stay, reopening retries
+  finally { ppFetching = false; }
+}
+
+function ppRender() {
+  ppSeen.disconnect(); ppWant.clear();
+  ppTiles = []; ppLast = null;
+  const shown = ppItems.filter(i => ppShow === 'all' || i.video === (ppShow === 'videos'));
+  const out = [];
+  let month = '', tiles = null, label = null, n = 0;
+  shown.forEach(it => {
+    const when = new Date(it.taken * 1000);
+    const m = when.toLocaleDateString(undefined, {month:'long', year:'numeric'});
+    if (m !== month) {
+      month = m; n = 0;
+      const head = document.createElement('div');
+      head.className = 'pp-month';
+      label = document.createElement('span');
+      label.className = 'dim';
+      const b = document.createElement('b'); b.textContent = m;
+      const pick = document.createElement('button');
+      const mine = tiles = document.createElement('div');
+      tiles.className = 'pp-tiles';
+      pick.onclick = () => ppToggleAll([...mine.children]);
+      head.append(b, label, pick);
+      out.push(head, tiles);
+    }
+    label.textContent = ++n;
+    const key = it.files[0], name = key.split('/')[1];
+    const t = document.createElement('button');
+    t.className = 'pp-tile';
+    t.dataset.k = key;
+    t.setAttribute('aria-pressed', ppSel.has(key));
+    t.title = it.files.map(f => f.split('/')[1]).join(' + ') + '\n' + when.toLocaleString() + '\n' + ppSize(it.size);
+    const kind = it.video ? '▶ Video' : it.files.length > 1 ? 'Live' : '';
+    t.innerHTML = (kind ? '<span class="kind">' + kind + '</span>' : '')
+                + '<span class="tick">✓</span><span class="nm">' + escapeHtml(name) + '</span>';
+    tiles.append(t);
+    ppTiles.push(t);
+  });
+  ppEl('pp-grid').replaceChildren(...out);
+  ppEl('pp-count').textContent = shown.length.toLocaleString() + (shown.length === 1 ? ' item' : ' items');
+  ppTiles.forEach(t => ppSeen.observe(t));
+  ppSync();
+}
+ppEl('pp-grid').onclick = (ev) => {
+  const t = ev.target.closest('.pp-tile');
+  if (!t) return;
+  const on = !ppSel.has(t.dataset.k);
+  const from = ppTiles.indexOf(ppLast), to = ppTiles.indexOf(t);
+  ppMark(ev.shiftKey && from >= 0 ? ppTiles.slice(Math.min(from, to), Math.max(from, to) + 1) : [t], on);
+  ppLast = t;
+};
+ppEl('pp-all').onclick = () => ppToggleAll(ppTiles);
+document.querySelectorAll('#pp-top [data-show]').forEach(b => b.onclick = () => {
+  ppShow = b.dataset.show;
+  document.querySelectorAll('#pp-top [data-show]').forEach(o => o.classList.toggle('on', o === b));
+  ppRender();
+});
+
+ppEl('btn-photos').onclick = async () => {
+  openOverlay('photo-pick', 'Photos on your iPhone');
+  if (!ppWatching) ppNote(ppItems.length ? '' : 'Reading the camera roll…');
+  try {
+    const j = await getJSON('/api/photos');
+    ppDest(j);
+    if (!j.ok) { ppNote('Could not read the phone: ' + j.error + '. Is it plugged in and unlocked?', true); return; }
+    const raw = JSON.stringify(j.items);
+    if (raw !== ppRaw) {
+      ppRaw = raw; ppItems = j.items;
+      ppByKey.clear();
+      ppItems.forEach(i => ppByKey.set(i.files[0], i));
+      ppSel.forEach(k => { if (!ppByKey.has(k)) ppSel.delete(k); });
+      ppRender();
+    } else {
+      ppTiles.forEach(t => { if (!ppThumbs.has(t.dataset.k)) { ppSeen.unobserve(t); ppSeen.observe(t); } });
+    }
+    if (!ppWatching) ppNote(ppItems.length ? 'Click to tick, Shift+click for a range. Live Photos copy as a picture plus its clip.'
+                                           : 'The camera roll is empty.');
+  } catch (e) { ppNote('Could not read the phone. Is the viewer still running?', true); }
+};
+ppEl('pp-folder').onclick = async () => {
+  const btn = ppEl('pp-folder');
+  btn.disabled = true;
+  ppNote('Choose a folder in the window that just opened.');
+  try {
+    const j = await (await fetch('/api/photos-folder', {method:'POST', headers:JSON_HDR, body:'{}'})).json();
+    if (j.ok) { ppDest(j); ppNote(''); } else ppNote(j.error, true);
+  } catch (e) { ppNote('The folder window did not answer. Try again.', true); }
+  finally { btn.disabled = false; }
+};
+
+function photosNote(t) { ppEl('photos-note').textContent = t; }
+function renderPhotoJob(j) {
+  let text, bad = false;
+  if (j.running) text = 'Copying ' + j.message;
+  else if (j.ok) {
+    text = (j.cancelled ? 'Stopped. ' : '') + 'Copied ' + j.pulled + (j.pulled === 1 ? ' file' : ' files')
+         + (j.skipped ? ' · ' + j.skipped + ' already there' : '') + ' → ' + j.dest;
+    if (j.failed) { bad = true; text += ' · ' + j.failed + ' failed: ' + j.message; }
+  } else { bad = true; text = 'Copy failed: ' + (j.message || 'is the phone plugged in and unlocked?'); }
+  photosNote(text); ppNote(text, bad);
+}
+async function watchPhotoJob(j) {
+  if (ppWatching) return;
+  ppWatching = true;
+  ppEl('pp-stop').hidden = false; ppEl('pp-stop').disabled = false;
+  ppEl('pp-folder').disabled = true;
+  ppSync();
+  try {
     renderPhotoJob(j);
     while (j.running) {
-      await new Promise(r => setTimeout(r, 1500));
-      j = await (await fetch('/api/pull-photos')).json();
+      await new Promise(r => setTimeout(r, 1000));
+      j = await getJSON('/api/pull-photos');
       renderPhotoJob(j);
     }
-  } catch (e) { photosNote('Pull failed — viewer not reachable.'); }
-  finally { btn.disabled = false; btn.textContent = 'Pull to PC'; }
+    return j.ok && !j.cancelled && !j.failed;
+  } catch (e) { photosNote('Lost the viewer mid-copy.'); ppNote('Lost the viewer mid-copy.', true); }
+  finally {
+    ppWatching = false;
+    ppEl('pp-stop').hidden = true;
+    ppEl('pp-folder').disabled = false;
+    ppSync();
+  }
+}
+ppEl('pp-copy').onclick = async () => {
+  const keys = [...ppSel];
+  const files = keys.flatMap(k => ppByKey.get(k).files);
+  ppEl('pp-copy').disabled = true;
+  try {
+    const done = await watchPhotoJob(await getJSON('/api/pull-photos', {method:'POST', headers:JSON_HDR, body: JSON.stringify({files})}));
+    if (done) {                // untick what landed, keep anything ticked since
+      keys.forEach(k => ppSel.delete(k));
+      ppTiles.forEach(t => t.setAttribute('aria-pressed', ppSel.has(t.dataset.k)));
+      ppSync();
+    }
+  } catch (e) { ppNote('The copy did not start. Is the viewer still running?', true); ppSync(); }
 };
+ppEl('pp-stop').onclick = () => {
+  ppEl('pp-stop').disabled = true;     // takes effect after the file in flight
+  fetch('/api/pull-photos', {method:'POST', headers:JSON_HDR, body:'{"cancel":true}'}).catch(() => {});
+};
+// A copy outlives a page reload; pick its progress back up.
+getJSON('/api/pull-photos').then(j => { if (j.running) watchPhotoJob(j); }).catch(() => {});
 document.getElementById('btn-text-send').onclick = async () => {
   const to = document.getElementById('text-to').value.trim();
   const message = document.getElementById('text-msg').value;

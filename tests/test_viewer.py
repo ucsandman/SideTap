@@ -2646,3 +2646,92 @@ def test_photos_worker_never_stays_running_on_a_crash(monkeypatch):
         job = dict(viewer._PHOTO_JOB)
     assert job["running"] is False and job["ok"] is False
     assert "usbmux fell over" in job["message"]
+
+
+def _photo_job_idle():
+    with viewer._PHOTO_LOCK:
+        viewer._PHOTO_JOB.update(running=False, message="", ok=None)
+
+
+def test_pull_photos_passes_the_picked_files_and_refuses_an_empty_pick(
+    base_url, monkeypatch
+):
+    from phone_harness import photos
+
+    asked = []
+    done = threading.Event()
+
+    def pull(dest=None, progress=photos._noop, files=None):  # noqa: vulture
+        asked.append(files)
+        done.set()
+        return {"ok": True, "pulled": 1, "skipped": 0, "dest": "X", "errors": []}
+
+    monkeypatch.setattr(photos, "pull_photos", pull)
+    _photo_job_idle()
+    url = base_url + "/api/pull-photos"
+    # An empty or malformed pick must never mean "copy the whole roll".
+    for bad in ([], None, "100APPLE/IMG_0001.JPG", [1]):
+        assert requests.post(url, json={"files": bad}, timeout=5).status_code == 400
+    assert asked == []
+    requests.post(url, json={"files": ["100APPLE/IMG_0001.JPG"]}, timeout=5)
+    assert done.wait(5) and asked == [["100APPLE/IMG_0001.JPG"]]
+
+
+def test_pull_photos_cancel_sets_the_flag_and_a_new_pull_clears_it(
+    base_url, monkeypatch
+):
+    from phone_harness import photos
+
+    seen = []
+    done = threading.Event()
+
+    def pull(dest=None, progress=photos._noop):  # noqa: vulture
+        seen.append(photos.CANCEL.is_set())
+        done.set()
+        return {"ok": True, "pulled": 0, "skipped": 0, "dest": "X", "errors": []}
+
+    monkeypatch.setattr(photos, "pull_photos", pull)
+    _photo_job_idle()
+    url = base_url + "/api/pull-photos"
+    requests.post(url, json={"cancel": True}, timeout=5)
+    assert photos.CANCEL.is_set() and seen == []
+    requests.post(url, json={}, timeout=5)
+    assert done.wait(5) and seen == [False]
+
+
+def test_photos_picker_endpoints(base_url, monkeypatch, tmp_path):
+    from phone_harness import photos
+
+    monkeypatch.setattr(photos.config, "STATE_DIR", tmp_path / "state")
+    monkeypatch.setattr(
+        photos, "list_photos", lambda: {"ok": True, "items": [1], "error": ""}
+    )
+    monkeypatch.setattr(photos, "thumbnails", lambda paths: {p: "eA==" for p in paths})
+    # Neither read may wait on, or hold, the gesture lock.
+    with viewer._ACTION_LOCK:
+        j = requests.get(base_url + "/api/photos", timeout=5).json()
+        assert j["items"] == [1] and j["dest"] and "free" in j
+        many = [str(i) for i in range(200)]
+        j = requests.post(
+            base_url + "/api/photo-thumbs", json={"paths": many}, timeout=5
+        ).json()
+        assert len(j["thumbs"]) == viewer._THUMB_BATCH
+
+    url = base_url + "/api/photos-folder"
+    monkeypatch.setattr(photos, "pick_folder", lambda: tmp_path / "usb")
+    j = requests.post(url, json={}, timeout=5).json()
+    assert j["ok"] and j["dest"] == str(tmp_path / "usb")
+    monkeypatch.setattr(photos, "pick_folder", lambda: None)  # cancelled: no change
+    assert requests.post(url, json={}, timeout=5).json()["dest"] == j["dest"]
+    with viewer._PICK_LOCK:
+        assert requests.post(url, json={}, timeout=5).status_code == 409
+
+
+def test_viewer_html_has_the_photo_picker_wired_to_the_overlay():
+    html = (Path(viewer.__file__).parent / "viewer.html").read_text(encoding="utf-8")
+    ov = html[
+        html.index("const OV_BODIES") : html.index("\n", html.index("const OV_BODIES"))
+    ]
+    assert 'id="photo-pick"' in html and "'photo-pick'" in ov
+    for url in ("/api/photos", "/api/photo-thumbs", "/api/photos-folder"):
+        assert f"'{url}'" in html

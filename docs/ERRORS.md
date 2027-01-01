@@ -5,6 +5,23 @@ entries only. Newest first.
 
 ---
 
+## 2027-01-01 — photo copy to a USB drive froze on file 1 of 2,086
+
+- Symptom: copying the whole roll to `D:\` sat on "1 of 2086" for minutes and
+  Stop copying did nothing. The first file was on the drive, complete.
+- Evidence: a py-spy dump had the worker inside `Path.replace` (the `.part`
+  rename), i.e. in the Windows rename call. While it was stuck, any other
+  process renaming in `D:\` hung too, and the same write + rename inside a
+  folder on `D:` ran normally. Killing the viewer freed the drive. Afterwards
+  renames in `D:\` took 0.3-1.7s each, against ~0s in a folder.
+- Root cause: not established. The drive was saturated by other processes at
+  the time (queue 6-8 deep at under 1 MB/s), and one rename never came back.
+- Fix: picking a bare drive saves into `<drive>\iPhone photos`, and the "Save
+  to" line says so. Stop is read between files, so it still cannot interrupt a
+  Windows call that never returns; restarting the viewer does.
+
+---
+
 ## 2026-12-21 — fix-input could not renew on Sideloadly 0.80: the certificate file is gone
 
 Reported in issues #16 and #18 ("developer cert not found"), and confirmed on a

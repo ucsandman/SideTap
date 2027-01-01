@@ -1,5 +1,13 @@
 # SideTap
 
+> **Experimental privacy preview. Release on hold.** This branch does not
+> support most agent workflows or isolate arbitrary local code. Screenshots,
+> launch, messaging and typing remain unavailable even with consent.
+> Phone tools are blocked by default on MCP,
+> pre-imported stdin helpers and the viewer debug console. This overrides the
+> broader examples and tool catalog below. See [agent privacy](docs/agent-privacy.md)
+> for the available subset and local consent settings.
+
 **Let an LLM agent see and control a real iPhone from a Windows desktop. No Mac, no Xcode, no Appium server, no jailbreak, free Apple ID.**
 
 [![tests](https://github.com/ucsandman/SideTap/actions/workflows/tests.yml/badge.svg)](https://github.com/ucsandman/SideTap/actions/workflows/tests.yml)

@@ -96,7 +96,7 @@ def test_act_stops_at_first_failure(monkeypatch):
     )
     assert not calls  # the tap after the failure never ran
     assert out[-1]["ok"] is False
-    assert "nope" in out[-1]["error"]
+    assert "privacy" in out[-1]["error"] and "nope" not in out[-1]["error"]
 
 
 def test_act_rejects_unknown_tool():
@@ -106,28 +106,15 @@ def test_act_rejects_unknown_tool():
     assert out[-1]["ok"] is False
 
 
-def test_act_failure_carries_the_screen_it_was_looking_at(monkeypatch):
-    """A failed step ends the batch, and the model's next move is always "what
-    IS on screen then?" — a whole round trip against a tree the failing lookup
-    has usually already read. The rows ride trust.envelope() as their own key,
-    never spliced into the error string, so the flags are computed over exactly
-    what the model sees and str(exc) stays the tool's own words."""
-    monkeypatch.setattr(
-        mcp_server.helpers,
-        "_cached_screen",
-        lambda: [{"text": "Cancel", "x": 1.0, "y": 2.0, "type": "Button"}],
-    )
+def test_act_failure_omits_even_a_warm_screen(monkeypatch):
+    monkeypatch.setattr(mcp_server.helpers, "_cached_screen", lambda: [{"text": "fixture"}])
 
     def boom(text):
-        raise RuntimeError("no element matching 'Send'")
+        raise RuntimeError("fixture")
 
     monkeypatch.setitem(mcp_server._ACT_TOOLS, "tap_text", boom)
     out = mcp_server.act([{"tool": "tap_text", "args": {"text": "Send"}}])
-
-    assert out[-1]["error"] == "no element matching 'Send'"
-    env = out[-1]["screen"]
-    assert env["screen"] == [{"text": "Cancel", "x": 1.0, "y": 2.0, "type": "Button"}]
-    assert env["warning"] == mcp_server.trust.WARNING_SHORT
+    assert "screen" not in out[-1] and "fixture" not in str(out)
 
 
 def test_act_failure_on_a_cold_cache_attaches_nothing_and_reads_nothing(monkeypatch):
@@ -169,7 +156,7 @@ def test_act_still_returns_its_steps_when_the_attach_blows_up(monkeypatch):
     out = mcp_server.act([{"tool": "press_home", "args": {}}])
 
     assert out[-1]["ok"] is False
-    assert "nope" in out[-1]["error"]
+    assert "privacy" in out[-1]["error"] and "nope" not in out[-1]["error"]
 
 
 def test_wait_for_text_timeout_hands_back_what_was_visible_instead(monkeypatch):
@@ -271,17 +258,10 @@ def test_wrapper_defaults_match_the_helpers_they_wrap():
                 )
 
 
-def test_screenshot_still_returns_an_image(monkeypatch):
-    """Pixels cannot carry a JSON envelope; its framing is the tool description."""
-    monkeypatch.setattr(mcp_server.helpers, "screenshot", lambda: b"\x89PNG")
-    assert isinstance(mcp_server.screenshot(), mcp_server.Image)
-
-
-def test_act_can_still_reach_the_wrapped_read_tools(monkeypatch):
-    monkeypatch.setattr(mcp_server.helpers, "ocr", lambda: [{"text": "General"}])
-    out = mcp_server.act([{"tool": "ocr", "args": {}}])
-    assert out[0]["ok"] is True
-    assert out[0]["result"]["screen"] == [{"text": "General"}]
+def test_screenshot_blocked_before_capture(monkeypatch):
+    monkeypatch.setattr(mcp_server.helpers, "screenshot", lambda: pytest.fail("captured"))
+    with pytest.raises(RuntimeError, match="privacy"):
+        mcp_server.screenshot()
 
 
 def test_get_clipboard_wrapped_in_envelope(monkeypatch):

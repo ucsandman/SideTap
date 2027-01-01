@@ -20,7 +20,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import admin, approval, capture, config, device, syslog, trust
+from . import admin, approval, capture, config, device, live, syslog, trust
 from .wda_client import (
     WDAClient,
     WDAError,
@@ -31,6 +31,7 @@ from .wda_client import (
 )
 
 _HTML = Path(__file__).with_name("viewer.html")
+_LIVE_JS = Path(__file__).with_name("live.js")
 
 # Identifies this viewer process in /api/status; the page reloads itself when
 # it changes, so a tab from before a restart never runs stale JS against new
@@ -289,7 +290,14 @@ def _heal_loop() -> None:
                 # could actually heal. stop_engaged() stays unconditional: it
                 # is a file stat, and the kill switch is read every poll.
                 lockdown_ok=(not answering) and device.lockdown_ready(),
-                stopped=stop_engaged(),
+                # The wedge repair presses Home. Somebody watching the real-time
+                # picture is not blind and can still touch the phone, so a WDA
+                # that an app holds hostage must not throw them out of that app.
+                # A link that is genuinely DOWN still heals under them.
+                stopped=stop_engaged()
+                or (
+                    not answering and live.watching() and probe.link_state() == "wedged"
+                ),
                 down_for=down_for,
             ):
                 ok = admin.up() == 0
@@ -662,6 +670,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/":
                 self._send(200, _HTML.read_bytes(), "text/html; charset=utf-8")
+            elif path == "/live.js":
+                self._send(200, _LIVE_JS.read_bytes(), "text/javascript; charset=utf-8")
             elif path == "/api/screenshot":
                 try:
                     self._send(200, capture.screenshot_png(max_age=0.4), "image/png")
@@ -788,6 +798,14 @@ class Handler(BaseHTTPRequestHandler):
                             **fresh,
                         }
                     )
+            elif path == "/api/live":
+                # Real-time video and input (live.py). Takes the socket over, so
+                # it never goes through _send and never returns to keep-alive.
+                if live.enabled():
+                    live.serve(self, _ACTION_LOCK)
+                else:
+                    self.close_connection = True
+                    self._json({"error": "real-time mode is off"}, 404)
             elif path == "/api/phone":
                 global _LAST_PHONE
                 if _ACTION_LOCK.locked() and _LAST_PHONE is not None:
@@ -832,7 +850,12 @@ class Handler(BaseHTTPRequestHandler):
                 # load so the UI shows current state.
                 try:
                     self._json(
-                        {"phone_poll_seconds": float(config.VIEWER_PHONE_POLL_SECONDS)}
+                        {
+                            "phone_poll_seconds": float(
+                                config.VIEWER_PHONE_POLL_SECONDS
+                            ),
+                            "live": live.enabled(),
+                        }
                     )
                 except Exception:
                     self._json({"phone_poll_seconds": 0.0})

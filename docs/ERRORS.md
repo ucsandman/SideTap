@@ -5,6 +5,33 @@ entries only. Newest first.
 
 ---
 
+## 2027-01-01 — real-time typing: capitals lost, then everything in capitals
+
+- Symptom: through the virtual keyboard "Ab" arrived as "ab". After fixing
+  that, the first phrase typed arrived as "HELLO WORLD !@#".
+- Cause 1: iOS ignores a modifier that is in the same report as its key. Shift
+  goes out in a report of its own first (`realtime.key_reports`).
+- Cause 2: a modifier sent while a new keyboard is still attaching stays latched.
+  +0 s failed on every cold attach, +0.3 s and up did not; priming with another
+  key did not help. `KEYBOARD_SETTLE` is 0.6 s, and only a modifier waits for it.
+- Not a bug: "x" after "! " comes back as "X", and a field's first letter too.
+  That is iOS capitalizing sentences. Test strings must not invite it.
+- Not a bug: reading the field straight after a long burst shows a shorter text.
+  iOS draws roughly 65 characters a second; wait until the value stops changing.
+
+## 2027-01-01 — real-time video stalled, and the numbers flattered it
+
+- iOS gives about one key frame per 1.1 s and ignores a request too close to the
+  last, so one request after a loss can be swallowed. Ask again every 0.15 s
+  until a key frame has really arrived.
+- A stream whose receiver sends no RTCP reports is stopped after 20 s.
+- A touch sent within 0.5 s of starting a stream is dropped without an error.
+- "99 ms tap to picture" was an on-screen keyboard key, not a page opening: the app
+  had been left in search. The benchmark now starts Settings fresh. Half the
+  drags went unmeasured because the list was still coasting; it now waits for rest.
+- A pinch in Maps only moved the map: the fingers started so far apart that one
+  stood on the bottom sheet. They now stay near the pointer.
+
 ## 2027-01-01 — photo copy to a USB drive froze on file 1 of 2,086
 
 - Symptom: copying the whole roll to `D:\` sat on "1 of 2086" for minutes and

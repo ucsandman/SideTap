@@ -28,11 +28,15 @@ from __future__ import annotations
 import sys
 import traceback
 
-from . import config, helpers, trust
+from . import agent_privacy, config, helpers, trust
 
 
 def _agent_namespace() -> dict:
-    ns = {name: getattr(helpers, name) for name in helpers.__all__}
+    ns = {
+        name: agent_privacy.guarded(getattr(helpers, name))
+        for name in helpers.__all__ if name not in {"client", "WDAError", "compact", "collect_texts"}
+    }
+    ns.update(WDAError=helpers.WDAError, compact=helpers.compact, collect_texts=helpers.collect_texts)
     workspace = config.REPO_ROOT / "agent-workspace" / "agent_helpers.py"
     if workspace.exists():
         try:

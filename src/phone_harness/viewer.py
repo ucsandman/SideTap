@@ -1283,7 +1283,7 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 self._json({"ok": True, "closed": closed})
             elif path == "/api/console":
-                from . import helpers
+                from . import agent_privacy, helpers
 
                 try:
                     name, args, kwargs = _parse_console(str(payload.get("line", "")))
@@ -1292,7 +1292,7 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 try:
                     with _action_slot():
-                        result = getattr(helpers, name)(*args, **kwargs)
+                        result = agent_privacy.guarded(getattr(helpers, name))(*args, **kwargs)
                 except WDAError:
                     raise
                 except Exception as exc:

@@ -884,12 +884,16 @@ def test_parse_console_rejects(line):
 
 
 def test_console_endpoint_runs_whitelisted_helper(base_url, monkeypatch):
-    monkeypatch.setattr(
-        "phone_harness.helpers.ocr", lambda: [{"text": "General", "x": 1, "y": 2}]
-    )
+    monkeypatch.setenv("SIDETAP_AGENT_APP", "org.example.canvas")
+    monkeypatch.setenv("SIDETAP_AGENT_MODE", "read")
+
+    def ocr():
+        return [{"text": "Next", "x": 1, "y": 2}]
+
+    monkeypatch.setattr(helpers, "ocr", ocr)
     r = requests.post(base_url + "/api/console", json={"line": "ocr()"}, timeout=5)
     assert r.status_code == 200
-    assert r.json() == {"ok": True, "result": [{"text": "General", "x": 1, "y": 2}]}
+    assert r.json() == {"ok": True, "result": ocr()}
 
 
 def test_console_endpoint_rejects_bad_line(base_url):
@@ -920,14 +924,17 @@ def test_console_endpoint_non_dict_body_returns_500(base_url):
     assert "error" in r.json()
 
 
-def test_console_endpoint_surfaces_helper_error(base_url, monkeypatch):
-    def boom():
+def test_console_endpoint_scrubs_helper_error(base_url, monkeypatch):
+    monkeypatch.setenv("SIDETAP_AGENT_APP", "org.example.canvas")
+    monkeypatch.setenv("SIDETAP_AGENT_MODE", "read")
+
+    def ocr():
         raise RuntimeError("no text 'X' on screen")
 
-    monkeypatch.setattr("phone_harness.helpers.ocr", boom)
+    monkeypatch.setattr("phone_harness.helpers.ocr", ocr)
     r = requests.post(base_url + "/api/console", json={"line": "ocr()"}, timeout=5)
     assert r.status_code == 200
-    assert r.json() == {"ok": False, "error": "no text 'X' on screen"}
+    assert "privacy" in r.json()["error"] and "no text" not in r.text
 
 
 # ---- self-healing link: deep sleep kills WDA (iOS killed the test runner,

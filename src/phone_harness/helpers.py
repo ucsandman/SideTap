@@ -12,13 +12,15 @@ import re
 import time
 from pathlib import Path
 
-from . import approval, capture, config, device, trust
+from . import agent_privacy, approval, capture, config, device, trust
 from .wda_client import WDAClient, WDAError, activity_file, redact_actions
 
 _client: WDAClient | None = None
 
 
 def client() -> WDAClient:
+    if agent_privacy.active.get() is not None:
+        return agent_privacy.active.get()
     global _client
     if _client is None:
         _client = WDAClient()
@@ -158,6 +160,8 @@ def ui_tree() -> dict:
     the one place that has to mark the session tainted: whatever is on the
     phone is attacker-controlled, and a send after this point needs a human.
     """
+    if agent_privacy.active.get() is not None:
+        return client().source()  # never share a raw viewer cache
     now = time.monotonic()
     act = _foreign_activity()
     if (

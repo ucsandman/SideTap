@@ -124,6 +124,9 @@ live.js       hardware decoder, canvas     mouse, wheel, trackpad, keyboard
 - **The iOS 27 developer image must be mounted.** SideTap does that. If the image of an
   earlier iOS is still loaded after an update, restart the phone once.
 - **Protected video is black**, as in every screen capture. Sound is not carried over.
+- **After a cable replug** the live picture comes back by itself. That was checked by
+  hand once, without a stopwatch. The WebDriverAgent link agents use came back by itself
+  too, a little over a minute after it dropped.
 - Not tested: iPad, other iPhones, Wi-Fi, and browsers other than Chrome.
 
 A native Windows window was considered and not built. Decode and paint take about

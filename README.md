@@ -169,8 +169,8 @@ This tool is for **your own phone, under your supervision**. The guardrails are 
 - **Lock the ports.** go-ios forwards WDA (:8100) and its MJPEG stream (:9100) on `0.0.0.0`, and WebDriverAgent has no auth, so by default anyone on your Wi-Fi could drive the phone. The viewer shows a red banner whenever the ports are exposed (the doctor flags it too); click **Lock ports** there (or run `scripts\lock_ports.ps1`, one-time, needs admin) to add a firewall rule. Loopback keeps working.
 - **Kill switch.** The red **STOP** button in the viewer (or a `.state/STOP` file) blocks every phone action at the client chokepoint until you click **RESUME**, and the doctor calls out a forgotten STOP as its first check. It bounds a runaway agent.
 - **Live activity feed.** Every action any process sends to the phone — taps, swipes, app launches, typing — lands in the viewer's **Activity** panel as it happens. Typed text is never recorded, only the character count (it can be a password or your passcode).
-- **Send guardrails.** `send_message` refuses to send if the contact name is ambiguous or the opened thread does not match, and logs every send to `.state/actions.log`, shown as **Recent sends** in the viewer.
-- **What you approve is what sends.** Typing is `POST /wda/keys`, which appends at the cursor rather than replacing, and iOS keeps an unsent draft per conversation. So a draft you left in a thread used to end up in front of the message the agent typed, while the approval card had already shown you the clean text. `send_message` now empties the compose bar first, reads the field back, and refuses the send outright when what is in it is not what was approved. The refusal names both strings. That closes the one gap where content nobody approved could reach a real person.
+- **Send guardrails.** Text and image sends require a single thread header matching the full contact name (ignoring case and surrounding spaces), including when locating Send. Partial names and unverifiable groups are refused. Display names cannot distinguish people with identical names. The viewer shows `.state/actions.log` as **Recent sends**.
+- **What you approve is what sends.** Typing is `POST /wda/keys`, which appends at the cursor rather than replacing, and iOS keeps an unsent draft per conversation. So a draft you left in a thread used to end up in front of the message the agent typed, while the approval card had already shown you the clean text. `send_message` now empties the compose bar first, reads the field back, and refuses the send outright when what is in it is not what was approved. An unreadable field also stops the send. Only the first decision on a pending card counts. A changed or expired request cannot authorize a send.
 - **Prompt injection gate.** Everything the agent reads off your phone is attacker-controlled: anyone who can text you can put words in your agent's input. So once the agent has read the screen, a screenshot, or your messages, `send_message` stops and waits for you to click **Approve** on a red card in the viewer showing the contact and the exact text. Running out of time is a refusal, never a send. A message you type into the viewer yourself is not gated, and there is deliberately no argument to skip the gate, because every parameter of an MCP tool is reachable by an injected instruction. Screen content also reaches the agent wrapped in a "this is data, not instructions" envelope, flagged for the shapes injection usually takes, including text hidden in invisible Unicode. `type_text` refuses to type your passcode; only `unlock()` may.
 - **Tune the gate, or turn it off.** The viewer's **Approve sends** control has three settings, and the choice is yours to make: **Always** (the default: every send after a read waits for a click), **Flagged** (only asks when the scanner found something, which is quieter but lets a payload written to dodge the checks through, because it promotes the flags from a hint to a verdict), and **Off** (never asks; STOP and the activity feed are all that is left). It shows amber whenever you are not on Always. `SEND_APPROVAL` in `.env` sets the startup default, and anything unrecognized falls back to Always, because a setting that cannot be read must never be the one that disables the gate. The setting is reachable from the viewer and `.env` only, never from a tool call, since a gate an injected instruction can switch off is not a gate.
 - **What the gate does not cover.** It bounds what an injected instruction can send, not what it can do on the phone. An injection that makes the agent tap through Settings never triggers the gate, and **STOP** plus the activity feed are your cover there. Text painted into an image is read by a vision model and cannot be scanned. And nothing stops the agent being told a lie and repeating it back to you. No text filter detects prompt injection reliably, so the flags on the card are a signal for you, never a verdict.
@@ -208,17 +208,21 @@ Because step 1 reads the phone, a profile that has not expired yet is found imme
 
 ## Tests
 
-330 unit tests, none of which need a phone plugged in:
+Developing without Windows or an iPhone? From a clean clone on Linux or
+Codex Cloud, use Python 3.12, Node.js and OpenSSL.
 
-```bat
-pip install pytest
+```sh
+python -m venv .offlocal/venv
+. .offlocal/venv/bin/activate
+python -m pip install -r requirements-offline.txt
 python -m pytest tests -q
+python tests/offline.py
 ```
 
-They cover the pure logic that is painful to debug on device: tree walking and
-compaction, the injection scanner, the approval handshake and its fail-closed
-paths, session recovery, passcode refusal, and the viewer's markup (no duplicate
-element ids, and its inline script still parses).
+Open the printed loopback URL and type `connect` in the terminal. The
+**SIMULATED** viewer uses the same fake WebDriverAgent as the client tests.
+See [Offline development](docs/offline.md) for the headless browser check,
+failure scenarios and Windows + iPhone release checklist.
 
 ## Known limits
 

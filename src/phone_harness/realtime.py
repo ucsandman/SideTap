@@ -84,6 +84,10 @@ KEYS = {
     "ArrowUp": 0x52,
 }
 MODIFIERS = {"ctrl": 0xE0, "shift": 0xE1, "alt": 0xE2, "cmd": 0xE3}
+# A "\n" inside text is a line break, so it goes out as Shift+Return: a bare
+# Return SENDS in Messages (docs/ERRORS.md, 2027-01-01). Enter itself is
+# press_key("Enter").
+CONTROL_KEYS = {"\b": (KEYS["Backspace"], False), "\n": (KEYS["Enter"], True)}
 BUTTONS = {"home": (0x0C, 0x40), "lock": (0x0C, 0x30)}
 
 
@@ -702,9 +706,7 @@ class CoreDeviceLink:
             # Key codes name positions on a US layout. Any other layout would
             # type the wrong characters, so those phones keep the WDA path.
             "keymap": (
-                {**hs.ASCII_TO_HID, "\b": (KEYS["Backspace"], False)}
-                if us_layout(language)
-                else {}
+                {**hs.ASCII_TO_HID, **CONTROL_KEYS} if us_layout(language) else {}
             ),
         }
 

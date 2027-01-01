@@ -5,6 +5,23 @@ entries only. Newest first.
 
 ---
 
+## 2027-01-01 — Enter to send stalled for about 5 seconds, then lost letters
+
+- Symptom: everything in the real-time viewer was quick except Enter in Messages.
+- Cause: `/api/enter` read the whole screen to find the Send button (1.6-1.9 s in
+  a thread) and then tapped through WDA, which also waits for the app to go idle.
+- iOS 27: a real-time (hardware) keyboard Return SENDS in Messages, Shift+Return is
+  the line break. WDA's typed "\n" is a line break. So Enter presses Return there,
+  and a "\n" inside text goes out as Shift+Return (a bare one sent too early).
+- Trap: iOS acts on that Return before it has drawn the last letters and drops them.
+  4 of 8 self-test messages arrived two to nine letters short, with the field empty
+  and nothing on screen to show it. Enter now waits until the field has settled on
+  the typed text (`helpers._wait_compose_drawn`); if it never does, nothing is sent.
+- An empty field after Enter does not prove the message is whole. Read the bubble.
+- Other apps: ask WDA for that one Send button (0.1-0.35 s), for up to 1 s after the
+  last character because it appears late, and tap it with the real-time finger.
+  No button means a plain Return, so a search takes about 1.1 s right after typing.
+
 ## 2027-01-01 — real-time typing: capitals lost, then everything in capitals
 
 - Symptom: through the virtual keyboard "Ab" arrived as "ab". After fixing

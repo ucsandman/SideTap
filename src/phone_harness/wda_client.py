@@ -540,6 +540,10 @@ class WDAClient:
         """Empty a text field outright, whatever length its contents."""
         self._session_request("POST", f"/element/{element_id}/clear", {})
 
+    def element_rect(self, element_id: str) -> dict:  # noqa: vulture  (called by helpers.py)
+        """{x, y, width, height} in points."""
+        return self._session_request("GET", f"/element/{element_id}/rect") or {}
+
     def element_value(self, element_id: str) -> str:  # noqa: vulture  (called by helpers.py)
         """The field's REAL typed contents, not its placeholder label."""
         value = self._session_request("GET", f"/element/{element_id}/attribute/value")

@@ -141,6 +141,13 @@ def test_shift_travels_in_its_own_report():
         realtime.key_reports("é", KEYMAP)
 
 
+def test_a_line_break_in_text_is_never_a_bare_return():
+    # A bare Return sends the message in Messages (on device, 2027-01-01).
+    shift, enter = realtime.MODIFIERS["shift"], realtime.KEYS["Enter"]
+    reports = realtime.key_reports("\n", realtime.CONTROL_KEYS)
+    assert (shift, enter) in reports and (enter,) not in reports
+
+
 def test_a_modifier_waits_for_a_fresh_keyboard_and_plain_keys_do_not(monkeypatch):
     # Shift sent right after the keyboard attached stayed latched on the phone:
     # "Hello World" arrived as "HELLO WORLD" (2027-01-01).

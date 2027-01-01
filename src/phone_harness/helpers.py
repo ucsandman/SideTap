@@ -1326,6 +1326,7 @@ _GATE_REFUSALS = {
 # At these values the worst case is the old wait plus exactly one extra read.
 _SEND_SCAN_TRIES = 2
 _SEND_SCAN_INTERVAL = 0.5
+_SEND_CHAIN = '**/XCUIElementTypeButton[`label ==[c] "send" AND visible == 1`]'
 
 
 def _send_gate(contact: str, text: str) -> None:
@@ -1351,12 +1352,55 @@ def _send_gate(contact: str, text: str) -> None:
         raise WDAError(_GATE_REFUSALS.get(verdict, _GATE_REFUSALS["deny"]))
 
 
+_COMPOSE_CHAIN = '**/XCUIElementTypeTextField[`name == "messageBodyField"`]'
+
+
+def _wait_compose_drawn(tail: str) -> None:
+    """Wait for the Messages field to hold everything that was just typed.
+
+    The phone acts on a real-time Return before it has drawn the last letters,
+    and those are then lost: "SideTap self test" arrived as "SideTap self te"
+    (docs/ERRORS.md, 2027-01-01). Drawn = two equal reads that end with the
+    last typed character, or a full second without a change, because iOS may
+    have rewritten that character (a curly quote). Raises, so nothing is sent,
+    when a long text is still growing after 15s.
+    """
+    eid = client().find_first(_COMPOSE_CHAIN)
+    if not eid:  # Messages' own search field, say: no text to compare
+        time.sleep(0.4)
+        return
+    start = changed = time.monotonic()
+    last = None
+    while time.monotonic() - start < 15:
+        text = client().element_value(eid)
+        if text != last:
+            last, changed = text, time.monotonic()
+        elif text.casefold().endswith(tail.casefold()):
+            return
+        elif time.monotonic() - changed > 1:
+            return
+        time.sleep(0.05)
+    raise RuntimeError("the phone is still writing the text, so it was not sent")
+
+
 def _find_send_button(tries: int = _SEND_SCAN_TRIES) -> dict | None:
     """The Messages Send button, or None. One look plus one cold retry.
 
     `tries=1` is for the viewer's Enter key, where "no Send button" is the
     normal answer in every app but Messages and a retry would tax each Return.
+    It asks for that one button instead of reading the whole screen: 0.1-0.35s
+    against 1.7s in a Messages thread (docs/ERRORS.md, 2027-01-01).
     """
+    if tries == 1:
+        c = client()
+        eid = c.find_first(_SEND_CHAIN)
+        rect = c.element_rect(eid) if eid else {}
+        if not rect.get("width") or not rect.get("height"):
+            return None
+        return {
+            "x": rect["x"] + rect["width"] / 2,
+            "y": rect["y"] + rect["height"] / 2,
+        }
     for attempt in range(tries):
         sends = [
             e

@@ -59,6 +59,32 @@ def watching() -> bool:
     return bool(ENGINE and ENGINE.live and ENGINE.viewers)
 
 
+def tap(x: float, y: float) -> bool:
+    """Tap an upright screen fraction with the real-time finger. False when that
+    path is off or STOP is on: the caller then uses WDA, which reports why.
+    The caller holds the viewer's one-gesture lock."""
+    if not watching() or stop_engaged():
+        return False
+    at = [(_fraction(x), _fraction(y))]
+    ENGINE.touch(realtime.DOWN, at)
+    time.sleep(config.WDA_TAP_HOLD_MS / 1000)
+    ENGINE.touch(realtime.UP, at)
+    _append_activity(f"live tap at {at[0][0] * 100:.0f}%, {at[0][1] * 100:.0f}%")
+    return True
+
+
+def press_enter() -> bool:
+    """Press Return on the real-time keyboard. False, with nothing pressed, when
+    it is off. Same lock rule as tap(). Once handed over it is never pressed
+    again by WDA: a slow answer may still have landed, and it can be a send."""
+    if not watching() or stop_engaged() or not ENGINE.info.get("keymap"):
+        return False
+    if not ENGINE.press_key("Enter").result(_KEY_WAIT):
+        raise RuntimeError("the phone did not confirm Enter")
+    _append_activity("live enter")
+    return True
+
+
 # ---- RFC 6455, the small part a browser needs --------------------------------
 class Closed(Exception):
     pass

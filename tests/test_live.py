@@ -20,7 +20,7 @@ import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from phone_harness import live, realtime, viewer  # noqa: E402
+from phone_harness import helpers, live, realtime, viewer  # noqa: E402
 
 JS = Path(live.__file__).with_name("live.js")
 HTML = Path(live.__file__).with_name("viewer.html")
@@ -35,33 +35,33 @@ class FakeEngine:
             "size": (1000, 2000),
             "keymap": {"a": (4, False), "s": (22, False)},
         }
-        self.counts = {"frames": 0, "bytes": 0}
+        self.counts = {"frames": 0, "bytes": 0}  # noqa: vulture
         self.live = True
         self.answer = True
 
-    @property
-    def viewers(self):
+    @property  # noqa: vulture
+    def viewers(self):  # noqa: vulture
         return len(self.subs)
 
-    def subscribe(self):
+    def subscribe(self):  # noqa: vulture
         sub = realtime.Subscriber(lambda: None)
         self.subs.append(sub)
         return sub
 
-    def unsubscribe(self, sub):
+    def unsubscribe(self, sub):  # noqa: vulture
         sub.close()
         self.subs.remove(sub)
 
-    def request_key(self):
+    def request_key(self):  # noqa: vulture
         self.sent.append(("request_key",))
 
     def touch(self, phase, contacts):
         self.sent.append(("touch", phase, contacts, time.perf_counter()))
 
-    def cancel_touch(self):
+    def cancel_touch(self):  # noqa: vulture
         self.sent.append(("lift",))
 
-    def can_type(self, text):
+    def can_type(self, text):  # noqa: vulture
         return all(c in self.info["keymap"] for c in text)
 
     def _done(self, *what):
@@ -76,7 +76,7 @@ class FakeEngine:
     def press_key(self, name, mods=()):
         return self._done("key", name, mods)
 
-    def button(self, name):
+    def button(self, name):  # noqa: vulture
         return self._done("button", name)
 
 
@@ -416,3 +416,150 @@ def test_a_frame_crosses_the_server_within_10ms(world):
         ms.append((time.perf_counter() - began) * 1000)
     assert statistics.median(ms) < 10, ms
     page.close()
+
+
+# ---- Enter = Send, through /api/enter -----------------------------------------
+class Wda:
+    """The WebDriverAgent side of /api/enter."""
+
+    def __init__(self, appears_at_look=1):
+        self.looks, self.acts, self.at = 0, [], appears_at_look
+        self.app = "com.example.chat"
+        self.field = ["hello"]  # what each read of the compose field finds
+        self.reads = 0
+
+    def element_value(self, _eid):  # noqa: vulture
+        self.reads += 1
+        return self.field[min(self.reads, len(self.field)) - 1]
+
+    def active_app(self):
+        return {"bundleId": self.app}
+
+    def set_wait_for_idle(self, seconds):
+        self.acts.append(("idle", seconds))
+
+    def find_first(self, chain):  # noqa: vulture
+        if "messageBodyField" in chain:
+            return "field"
+        assert "Button" in chain and "send" in chain
+        self.looks += 1
+        return "id" if self.at and self.looks >= self.at else None
+
+    def element_rect(self, _eid):  # noqa: vulture
+        return {"x": 373, "y": 900, "width": 39, "height": 28}
+
+    def tap(self, x, y):
+        self.acts.append(("tap", x, y))
+
+    def type_text(self, text):
+        self.acts.append(("type", text))
+
+    def source(self):  # noqa: vulture
+        raise AssertionError("Enter must not read the whole screen")
+
+
+def enter(world, monkeypatch, wda, body, watching=True):
+    monkeypatch.setattr(viewer.Handler, "client", wda)
+    monkeypatch.setattr(helpers, "client", lambda: wda)
+    monkeypatch.setattr(helpers, "_window_size", lambda: (440.0, 956.0))
+    if watching:
+        world.subs.append(realtime.Subscriber(lambda: None))
+    r = requests.post(f"http://127.0.0.1:{world.port}/api/enter", json=body, timeout=8)
+    return r
+
+
+def test_enter_finds_send_without_a_screen_read_and_taps_with_the_live_finger(
+    world, monkeypatch
+):
+    wda = Wda()
+    assert enter(world, monkeypatch, wda, {}).json() == {"ok": True, "sent": True}
+    touches = [s for s in world.sent if s[0] == "touch"]
+    assert [t[1] for t in touches] == [realtime.DOWN, realtime.UP]
+    x, y = touches[0][2][0]
+    assert abs(x - 392.5 / 440) < 1e-6 and abs(y - 914 / 956) < 1e-6
+    assert not any(a[0] in ("tap", "type") for a in wda.acts)
+
+
+def test_enter_right_after_typing_waits_for_the_send_button(world, monkeypatch):
+    wda = Wda(appears_at_look=4)
+    r = enter(world, monkeypatch, wda, {"typed_ago": 0.01})
+    assert r.json()["sent"] is True and wda.looks == 4
+
+
+def test_enter_long_after_typing_looks_once_and_returns(world, monkeypatch):
+    wda = Wda(appears_at_look=0)
+    r = enter(world, monkeypatch, wda, {"typed_ago": 5})
+    assert r.json() == {"ok": True, "sent": False} and wda.looks == 1
+    assert ("key", "Enter", ()) in world.sent
+    assert not any(a[0] == "type" for a in wda.acts)
+
+
+def test_enter_without_the_live_path_uses_wda_once(world, monkeypatch):
+    wda = Wda()
+    assert enter(world, monkeypatch, wda, {}, watching=False).json()["sent"]
+    assert [a for a in wda.acts if a[0] == "tap"] == [("tap", 392.5, 914.0)]
+    assert not world.sent
+
+
+def test_an_unconfirmed_return_is_reported_and_not_typed_again(world, monkeypatch):
+    world.answer = False
+    wda = Wda()
+    wda.app = "com.apple.MobileSMS"
+    r = enter(world, monkeypatch, wda, {"typed_ago": 0})
+    assert r.status_code >= 400
+    assert not [s for s in world.sent if s[0] == "touch"]
+    assert not any(a[0] == "type" for a in wda.acts)
+
+
+def test_fresh_text_in_messages_is_sent_by_return_without_a_button(world, monkeypatch):
+    wda = Wda()
+    wda.app = "com.apple.MobileSMS"
+    assert enter(world, monkeypatch, wda, {"typed_ago": 0.0}).json()["ok"]
+    assert world.sent == [("key", "Enter", ())] and wda.looks == 0
+
+
+def test_return_waits_until_the_phone_has_drawn_every_letter(world, monkeypatch):
+    # "SideTap self test" arrived as "SideTap self te" (on device, 2027-01-01).
+    wda = Wda()
+    wda.app = "com.apple.MobileSMS"
+    wda.field = ["see y", "see y", "see yo", "see you", "see you"]
+    seen = []
+    press = world.press_key
+    world.press_key = lambda *a: (seen.append(wda.reads), press(*a))[1]
+    enter(world, monkeypatch, wda, {"typed_ago": 0.0, "tail": "U"})
+    assert seen == [5]
+
+
+def test_a_long_text_still_being_drawn_is_waited_for(world, monkeypatch):
+    wda = Wda()
+    wda.app = "com.apple.MobileSMS"
+    wda.field = ["word " * n + "a" for n in range(1, 30)]  # 1.5s of growth
+    seen = []
+    press = world.press_key
+    world.press_key = lambda *a: (seen.append(wda.reads), press(*a))[1]
+    enter(world, monkeypatch, wda, {"typed_ago": 0.0, "tail": "a"})
+    assert seen == [30]
+
+
+def test_a_rewritten_last_character_does_not_block_the_send(world, monkeypatch):
+    wda = Wda()
+    wda.app = "com.apple.MobileSMS"
+    wda.field = ["say \u201chi\u201d"]  # iOS made the quotes curly
+    start = time.monotonic()
+    enter(world, monkeypatch, wda, {"typed_ago": 0.0, "tail": '"'})
+    assert ("key", "Enter", ()) in world.sent and time.monotonic() - start < 3
+
+
+def test_an_old_draft_in_messages_still_gets_its_send_button_tapped(world, monkeypatch):
+    wda = Wda()  # nothing typed from here lately: the field may not have the caret
+    wda.app = "com.apple.MobileSMS"
+    assert enter(world, monkeypatch, wda, {}).json()["sent"] is True
+    assert [s[0] for s in world.sent] == ["touch", "touch"]
+
+
+def test_stop_keeps_enter_off_the_live_finger_and_keyboard(world, monkeypatch):
+    world.stop["on"] = True
+    wda = Wda()
+    wda.app = "com.apple.MobileSMS"
+    enter(world, monkeypatch, wda, {"typed_ago": 0})
+    assert not world.sent  # WDA refuses and says why

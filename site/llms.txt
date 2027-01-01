@@ -1,11 +1,17 @@
 # SideTap
 
-> SideTap lets an LLM agent see and control a real iPhone (iOS 17+) from a Windows PC over USB. No Mac, no jailbreak, no Appium server; a free Apple ID is enough. Open source, MIT. It also copies photos and videos from the iPhone to any Windows folder or external drive over the cable: browse thumbnails, tick, copy, no iCloud.
+> SideTap shows a real iPhone (iOS 17+) in a browser tab on a Windows 10 or 11 PC over USB, and lets a person or an LLM agent control it. No Mac, no jailbreak, no Appium server; a free Apple ID is enough. Open source, MIT. It also copies photos and videos from the iPhone to any Windows folder or external drive over the cable: browse thumbnails, tick, copy, no iCloud.
 
 - [Home](https://sidetap.io/): what it does, install command, Pro waitlist
+- [First-run guide](https://sidetap.io/guide): connect, pair, move around, type and send, fix a slow or lost connection
 - [Source and README](https://github.com/ucsandman/SideTap): full docs, helper API, MCP server, security notes
 - [Windows setup guide](https://github.com/ucsandman/SideTap/blob/main/docs/setup-windows.md): one-time phone setup
+- [Measured speed and limits](https://github.com/ucsandman/SideTap/blob/main/docs/performance.md): real-time mode on iOS 27, one iPhone 17 Pro Max over USB: 58 new frames a second while scrolling, 130 ms median from drag to movement, 181 ms median from tap to next page. Full screen-to-screen delay was not measured
 - [Install script](https://sidetap.io/install.ps1): `irm https://sidetap.io/install.ps1 | iex`
+
+## Limits
+
+Real-time mode needs iOS 27 and was tested on one iPhone model in Chrome; older iOS versions get a slower, half-size picture. Agents need WebDriverAgent, signed again every 7 days with a free Apple ID. No Face ID, camera, phone sound or protected video.
 
 ## SideTap Pro (in progress, planned at $29 one time)
 

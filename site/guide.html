@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>First run: connect your iPhone to Windows · SideTap</title>
+<meta name="description" content="An illustrated guide to your first SideTap session: connect the iPhone over USB, pair it with Windows, move around, type and send, and fix delays or a lost connection.">
+<link rel="icon" href="/assets/favicon.ico">
+<link rel="canonical" href="https://sidetap.io/guide">
+<meta property="og:title" content="First run: connect your iPhone to Windows · SideTap">
+<meta property="og:description" content="Connect, pair, move around, type, and fix a slow or lost connection. Five short sheets.">
+<meta property="og:image" content="https://sidetap.io/assets/og.png">
+<meta property="og:url" content="https://sidetap.io/guide">
+<meta property="og:type" content="article">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://sidetap.io/assets/og.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/site.css?v=1">
+<style>
+.sheet{padding:64px 0 0}
+.sheet-in{border-top:3px solid var(--ink);padding-top:14px}
+.sheet-head{display:flex;justify-content:space-between;gap:16px;font-size:14px;color:var(--ink3);margin-bottom:34px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.82fr);gap:6%;align-items:start}
+.cover{align-items:center}
+.turn{display:flex;justify-content:flex-end;gap:22px;margin-top:22px;border-top:1px solid var(--line);font-size:15px}
+.turn a{display:flex;align-items:center;min-height:46px}
+.sheet .shot img{max-height:620px;width:auto;margin:0 auto}
+.sheet .shot.wide img{width:100%;max-height:none}
+@media (max-width:820px){.cols{grid-template-columns:1fr;gap:34px}.sheet{padding-top:48px}}
+@page{margin:14mm}
+@media print{
+  :root{--bg:#fff;--surface:#fff;--surface2:#fff;--line:#bbb;--rule:#666;--ink:#111;--ink2:#222;--ink3:#555;--blue:#1149a0;--green:#146c2e}
+  *{print-color-adjust:exact}
+  body{font-size:10.5pt}
+  .top,.foot,.turn,.skip,.cmd .btn{display:none}
+  .wrap{max-width:none;padding:0}
+  .sheet{padding:0;break-after:page}
+  .sheet:last-of-type{break-after:auto;padding:0}
+  .sheet-head{margin-bottom:16px}
+  h1{font-size:30pt}h2{font-size:22pt}
+  .lead{font-size:11.5pt;margin-top:8px}
+  .rows{margin-top:14px}.rows>div{padding:9px 0;break-inside:avoid}
+  .rows dt{font-size:11pt}
+  .route{margin-top:16px}.route>li{padding-bottom:14px;break-inside:avoid}
+  .cols{grid-template-columns:1.25fr 1fr;gap:5%}
+  .sheet .shot img{max-height:120mm}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the guide</a>
+<header class="top">
+  <div class="wrap nav-in">
+    <a class="mark" href="/" aria-label="SideTap home">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3" stroke="#4493f8" stroke-width="2"/><path d="M10 9l2.2 2.5L10 14" stroke="#4493f8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.4 14h1.8" stroke="#4493f8" stroke-width="1.8" stroke-linecap="round"/></svg>
+      SideTap
+    </a>
+    <nav class="nav-links" aria-label="Main">
+      <a href="/guide" aria-current="page">First run</a>
+      <a href="/#speed">Speed</a>
+      <a href="/#limits">Limits</a>
+      <a href="https://github.com/ucsandman/SideTap">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap">
+
+<section class="sheet" id="start" aria-labelledby="t0"><div class="sheet-in">
+  <div class="sheet-head"><span>SideTap field guide</span><span>Checked January 1, 2027</span></div>
+  <div class="cols cover">
+    <div>
+      <h1 id="t0">Your first run, from cable to first message.</h1>
+      <p class="lead">Five short sheets. Set aside about 20 minutes. Most of that is Apple's one-time setup on the phone, and SideTap shows you which step is next.</p>
+      <dl class="rows">
+        <div><dt>PC</dt><dd>Windows 10 or 11</dd></div>
+        <div><dt>iPhone</dt><dd>iOS 17 or later. The real-time picture needs iOS 27.</dd></div>
+        <div><dt>Also</dt><dd>A USB cable that carries data, a free Apple ID, and <a href="https://sideloadly.io">Sideloadly</a>, a free app you use in sheet 2.</dd></div>
+      </dl>
+    </div>
+    <figure>
+      <svg class="plate" viewBox="0 0 530 450" role="img" aria-label="Drawing: five stacked sheets joined by one line. Connect, pair, move around, type and send, fix a delay."><defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 6L6 0" stroke="currentColor" stroke-width=".8" opacity=".6"/></pattern></defs><g transform="translate(0 372)"><path d="M30 0L190 -66L350 0L190 66Z" fill="var(--bg)" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M30 0L190 -66L350 0L190 66Z" fill="url(#hatch)" opacity=".8"/><path d="M30 0L190 66L350 0V6L190 72L30 6Z" fill="currentColor"/><path d="M356 0H384" stroke="currentColor" stroke-dasharray="2 4"/><text class="n" x="392" y="-7">1</text><text x="392" y="13">Connect</text></g><g transform="translate(0 296)"><path d="M30 0L190 -66L350 0L190 66Z" fill="var(--bg)" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M30 0L190 -66L350 0L190 66Z" fill="url(#hatch)" opacity=".8"/><path d="M30 0L190 66L350 0V6L190 72L30 6Z" fill="currentColor"/><path d="M356 0H384" stroke="currentColor" stroke-dasharray="2 4"/><text class="n" x="392" y="-7">2</text><text x="392" y="13">Pair</text></g><g transform="translate(0 220)"><path d="M30 0L190 -66L350 0L190 66Z" fill="var(--bg)" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M30 0L190 -66L350 0L190 66Z" fill="url(#hatch)" opacity=".8"/><path d="M30 0L190 66L350 0V6L190 72L30 6Z" fill="currentColor"/><path d="M356 0H384" stroke="currentColor" stroke-dasharray="2 4"/><text class="n" x="392" y="-7">3</text><text x="392" y="13">Move around</text></g><g transform="translate(0 144)"><path d="M30 0L190 -66L350 0L190 66Z" fill="var(--bg)" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M30 0L190 -66L350 0L190 66Z" fill="url(#hatch)" opacity=".8"/><path d="M30 0L190 66L350 0V6L190 72L30 6Z" fill="currentColor"/><path d="M356 0H384" stroke="currentColor" stroke-dasharray="2 4"/><text class="n" x="392" y="-7">4</text><text x="392" y="13">Type and send</text></g><g transform="translate(0 68)"><path d="M30 0L190 -66L350 0L190 66Z" fill="var(--bg)" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M30 0L190 -66L350 0L190 66Z" fill="url(#hatch)" opacity=".25"/><path d="M30 0L190 66L350 0V6L190 72L30 6Z" fill="currentColor"/><path d="M356 0H384" stroke="currentColor" stroke-dasharray="2 4"/><text class="n" x="392" y="-7">5</text><text x="392" y="13">Fix a delay</text></g><polyline points="110,382 150,282 190,232 230,132 270,72" fill="none" stroke="var(--blue)" stroke-width="3"/><circle cx="110" cy="382" r="6" fill="var(--blue)"/><circle cx="150" cy="282" r="6" fill="var(--blue)"/><circle cx="190" cy="232" r="6" fill="var(--blue)"/><circle cx="230" cy="132" r="6" fill="var(--blue)"/><circle cx="270" cy="72" r="6" fill="var(--blue)"/></svg>
+    </figure>
+  </div>
+  <nav class="turn" aria-label="Sheet navigation"><a href="#connect">Start: connect the iPhone</a></nav>
+</div></section>
+
+<section class="sheet" id="connect" aria-labelledby="t1"><div class="sheet-in">
+  <div class="sheet-head"><span>Sheet 1 of 5</span><span>Connect</span></div>
+  <div class="cols">
+    <div>
+      <h2 id="t1">Connect the iPhone</h2>
+      <ol class="route">
+        <li><h3>Install SideTap</h3>
+          <p>Open PowerShell from the Start menu, paste this line and press Enter. A SideTap page opens in your browser when it finishes.</p>
+          <div class="cmd" style="margin-top:12px"><code id="ps">irm https://sidetap.io/install.ps1 | iex</code><button class="btn" type="button" data-copy="ps">Copy</button></div></li>
+        <li><h3>Plug in and unlock</h3><p>Use the USB cable. Keep the phone unlocked while you set it up.</p></li>
+        <li><h3>Tap Trust on the phone</h3><p>It asks once, then wants your passcode. This lets Windows talk to the phone.</p></li>
+      </ol>
+      <div class="ends">
+        <p class="done"><b>Done when</b> the setup guide in SideTap ticks "iPhone plugged in + trusted".</p>
+        <p class="halt"><b>No Trust question?</b> Install Apple's free <a href="https://apps.microsoft.com/detail/9np83lwlpz9k">Apple Devices</a> app, then unplug and plug in again. Some cables only charge, so try another.</p>
+      </div>
+    </div>
+    <figure>
+      <svg class="plate" viewBox="0 0 440 400" role="img" aria-label="Drawing: an iPhone asking Trust This Computer, joined by a cable to a Windows PC.">
+        <defs><pattern id="h1" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 6L6 0" stroke="currentColor" stroke-width=".8" opacity=".55"/></pattern></defs>
+        <g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+          <rect x="34" y="26" width="164" height="318" rx="26"/><rect x="44" y="36" width="144" height="298" rx="18" fill="url(#h1)"/>
+          <rect x="92" y="46" width="48" height="12" rx="6" fill="var(--bg)"/>
+          <rect x="56" y="128" width="120" height="104" rx="12" fill="var(--bg)"/>
+          <path d="M56 198H176M116 198V232"/>
+          <path d="M248 212H424L408 92H264Z" fill="url(#h1)"/><path d="M276 104H396L407 198H265Z" fill="var(--bg)"/>
+          <path d="M236 212H436V224H236Z" fill="var(--bg)"/>
+        </g>
+        <path d="M116 344V372Q116 388 134 388H318Q336 388 336 370V224" fill="none" stroke="var(--blue)" stroke-width="4"/>
+        <rect x="106" y="340" width="20" height="16" rx="3" fill="var(--blue)"/><rect x="326" y="222" width="20" height="16" rx="3" fill="var(--blue)"/>
+        <text x="116" y="158" text-anchor="middle" style="font-size:13px">Trust This</text><text x="116" y="176" text-anchor="middle" style="font-size:13px">Computer?</text>
+        <text x="86" y="220" text-anchor="middle" style="font-size:13px;fill:var(--blue)">Trust</text><text x="146" y="220" text-anchor="middle" style="font-size:12px;font-weight:400">Don't</text>
+        <text x="336" y="160" text-anchor="middle">SideTap</text>
+      </svg>
+    </figure>
+  </div>
+  <nav class="turn" aria-label="Sheet navigation"><a href="#start">Back</a><a href="#pair">Next: pair with Windows</a></nav>
+</div></section>
+
+<section class="sheet" id="pair" aria-labelledby="t2"><div class="sheet-in">
+  <div class="sheet-head"><span>Sheet 2 of 5</span><span>Pair</span></div>
+  <h2 id="t2">Pair it with Windows</h2>
+  <p class="lead">This is the long one. Apple wants a person to do each of these by hand. Go in order and let each check turn green before you move on.</p>
+  <div class="cols" style="margin-top:6px">
+    <ol class="route">
+      <li><h3>Turn on Developer Mode</h3><p>On the iPhone: Settings, Privacy &amp; Security, Developer Mode, On. The phone restarts and asks you to confirm. If the menu isn't there, run <code>ios devmode reveal</code> in a new PowerShell window and reopen Settings.</p></li>
+      <li><h3>Get WebDriverAgent</h3><p>It's the small helper app that taps and reads the screen for agents. Download it and pack it the way the <a href="https://github.com/ucsandman/SideTap/blob/main/docs/setup-windows.md#step-3---sideload-webdriveragent-free-apple-id">setup doc</a> shows. Renaming the download isn't enough.</p></li>
+      <li><h3>Install it with Sideloadly</h3><p>Pick the file, pick your iPhone, sign in with your Apple ID and press Start. You type your Apple ID into Sideloadly. SideTap never asks for it.</p></li>
+      <li><h3>Trust the profile on the phone</h3><p>Settings, General, VPN &amp; Device Management. Tap your Apple ID, then Trust.</p></li>
+      <li><h3>Press Fix input in SideTap</h3><p>Press Start in Sideloadly again if it asks. Keep the phone unlocked. With a free Apple ID you repeat this step every 7 days, because that's how long Apple lets the signature last.</p></li>
+    </ol>
+    <figure class="shot"><!--SHOT missing checks--></figure>
+  </div>
+  <div class="ends">
+    <p class="done"><b>Done when</b> the top of SideTap says all checks pass.</p>
+    <p class="halt"><b>Sideloadly shows an error?</b> Stop there. Fix input can't repair an install that never happened. The <a href="https://github.com/ucsandman/SideTap/blob/main/docs/setup-windows.md#if-sideloadly-fails-before-installation">known failures</a> are in the setup doc.</p>
+  </div>
+  <p class="note" style="margin-top:22px">On iOS 27 you can already see and touch the phone after step 1. Agents, the paste box and sending with Enter still need the rest.</p>
+  <nav class="turn" aria-label="Sheet navigation"><a href="#connect">Back</a><a href="#move">Next: move around</a></nav>
+</div></section>
+
+<section class="sheet" id="move" aria-labelledby="t3"><div class="sheet-in">
+  <div class="sheet-head"><span>Sheet 3 of 5</span><span>Move around</span></div>
+  <div class="cols">
+    <div>
+      <h2 id="t3">Use the mouse as your finger</h2>
+      <p class="lead">Click the phone picture once. Settings is a safe place to practice.</p>
+      <dl class="rows">
+        <div><dt>Tap</dt><dd>Click</dd></div>
+        <div><dt>Scroll</dt><dd>Mouse wheel or trackpad, or drag</dd></div>
+        <div><dt>Long press</dt><dd>Hold the mouse button down</dd></div>
+        <div><dt>Zoom</dt><dd><kbd>Ctrl</kbd> + wheel (iOS 27)</dd></div>
+        <div><dt>Home Screen</dt><dd><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>H</kbd> or the Home button</dd></div>
+        <div><dt>Back</dt><dd><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>B</kbd> or the Back button</dd></div>
+      </dl>
+    </div>
+    <figure class="shot"><!--SHOT missing phone-move--></figure>
+  </div>
+  <div class="ends">
+    <p class="done"><b>Done when</b> you can open Settings, scroll it, and get back to the Home Screen.</p>
+    <p class="halt"><b>Keep STOP in mind.</b> The red button blocks every action, yours and an agent's, until you press RESUME. The picture keeps running.</p>
+  </div>
+  <nav class="turn" aria-label="Sheet navigation"><a href="#pair">Back</a><a href="#type">Next: type and send</a></nav>
+</div></section>
+
+<section class="sheet" id="type" aria-labelledby="t4"><div class="sheet-in">
+  <div class="sheet-head"><span>Sheet 4 of 5</span><span>Type and send</span></div>
+  <div class="cols">
+    <div>
+      <h2 id="t4">Type on your keyboard, then send</h2>
+      <ol class="route">
+        <li><h3>Click the text field on the phone</h3><p>Try the search box in Settings first. Nothing gets sent from there.</p></li>
+        <li><h3>Type</h3><p>Letters go straight to the phone. The phone's own keyboard hides while you do, and comes back 45 seconds after your last key.</p></li>
+        <li><h3>Read it on the phone screen</h3><p>Check the name at the top and the text in the field. A sent message can't be undone from here.</p></li>
+        <li><h3>Click the blue Send arrow</h3><p>Click it on the phone picture, the same place you'd tap it.</p></li>
+      </ol>
+      <div class="ends">
+        <p class="done"><b>Done when</b> the message shows as a bubble in the thread.</p>
+        <p class="halt"><b>An agent wants to send?</b> By default, once it has read your screen, its message waits for you to press Approve. You see the contact and the exact words first.</p>
+      </div>
+    </div>
+    <figure class="shot"><!--SHOT missing phone-type--></figure>
+  </div>
+  <nav class="turn" aria-label="Sheet navigation"><a href="#move">Back</a><a href="#trouble">Next: fix a delay</a></nav>
+</div></section>
+
+<section class="sheet" id="trouble" aria-labelledby="t5"><div class="sheet-in">
+  <div class="sheet-head"><span>Sheet 5 of 5</span><span>Fix a delay or a lost connection</span></div>
+  <h2 id="t5">When it's slow, or it stops</h2>
+  <p class="lead">Press <b>Speed</b> under the picture first. It shows the frame rate and the delay while you use the phone. On the iPhone we measured, a drag showed up in about 130 ms and a new page in about 180 ms, so a short beat is normal.</p>
+  <dl class="rows">
+    <div><dt>Speed says "Standard stream"</dt><dd>You're on the slower picture, and the line under it says why. Before iOS 27 that's the only one there is. On iOS 27, use Chrome and reload the page.</dd></div>
+    <div><dt>The picture is dimmed or frozen</dt><dd>Wake the phone with its side button. If that doesn't do it, press <b>Restart link</b>.</dd></div>
+    <div><dt>You unplugged the cable</dt><dd>Plug it back in and wait. In our one test the picture came back by itself. The link agents use took a little over a minute.</dd></div>
+    <div><dt>"No iPhone found over USB"</dt><dd>Unlock the phone, replug it, tap Trust. Still nothing: install <a href="https://apps.microsoft.com/detail/9np83lwlpz9k">Apple Devices</a> and try another cable.</dd></div>
+    <div><dt>It broke after an iOS update</dt><dd>Restart the iPhone once, unlock it, then press <b>Restart link</b>. iOS drops a developer file when it updates, and SideTap loads it again.</dd></div>
+    <div><dt>It worked all week, then agents stopped</dt><dd>The 7-day signature ran out. Press <b>Fix input</b>, then Start in Sideloadly.</dd></div>
+    <div><dt>One app won't respond</dt><dd>Some video feeds, like TikTok's, never answer the helper app. Go to the Home Screen and it lets go.</dd></div>
+  </dl>
+  <div class="ends">
+    <p class="done"><b>Back to normal when</b> all checks pass and the picture follows your mouse.</p>
+    <p class="halt"><b>Still stuck?</b> Click the checks line at the top of SideTap. Each failed check names its own fix. If the fix doesn't work, <a href="https://github.com/ucsandman/SideTap/issues">open an issue</a> with that text. Take out names and phone numbers first.</p>
+  </div>
+  <nav class="turn" aria-label="Sheet navigation"><a href="#type">Back</a><a href="/">SideTap home</a></nav>
+</div></section>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <span>SideTap is free and open source, MIT license.</span>
+    <div class="foot-links">
+      <a href="https://github.com/ucsandman/SideTap/blob/main/docs/setup-windows.md">Full setup doc</a>
+      <a href="https://github.com/ucsandman/SideTap/blob/main/docs/performance.md">How we measured speed</a>
+      <a href="https://github.com/ucsandman/SideTap/issues">Issues</a>
+    </div>
+  </div>
+</footer>
+<script src="/assets/site.js?v=1"></script>
+</body>
+</html>

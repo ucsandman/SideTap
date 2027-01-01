@@ -2,6 +2,12 @@
 
 Do these steps once. After this, `python launch.py` is all you need.
 
+Want pictures? Start with the [first-run guide](https://sidetap.io/guide). This page has the detail behind it.
+
+Run the `phone-harness` commands below from the SideTap folder. That's your clone, or
+`%LOCALAPPDATA%\SideTap\app` if you used the installer. In PowerShell, put `.\` in front:
+`.\phone-harness doctor`.
+
 Stuck on setup? [SideTap Pro](https://sidetap.io/#pro) is in progress. Pre-orders are closed for now.
 
 > **Shortcut:** `irm https://sidetap.io/install.ps1 | iex` in PowerShell does the
@@ -9,7 +15,7 @@ Stuck on setup? [SideTap Pro](https://sidetap.io/#pro) is in progress. Pre-order
 > a Desktop shortcut) and the viewer's setup guide walks you through the phone
 > half. This page is the manual path and the reference when a check stays red.
 
-## Step 1 — iPhone: enable Developer Mode
+## Step 1 - iPhone: enable Developer Mode
 
 The Developer Mode menu is **hidden by default**. Apple only shows it after the
 phone sees developer tooling. To reveal it: connect the phone over USB and run
@@ -26,7 +32,7 @@ Then on the iPhone:
 
 If the menu still does not appear, force-close Settings and open it again.
 
-## Step 2 — Windows: drivers and go-ios
+## Step 2 - Windows: drivers and go-ios
 
 1. Install the **Apple Devices** app from the Microsoft Store (gives the USB driver).
    Plug in the iPhone, unlock it, tap **Trust**.
@@ -44,7 +50,7 @@ If the menu still does not appear, force-close Settings and open it again.
    SideTap looks the tunnel up on port 28100 (`GO_IOS_AGENT_PORT` in `.env`),
    not go-ios's default 60105, which Hyper-V often reserves at boot.
 
-## Step 3 — Sideload WebDriverAgent (free Apple ID)
+## Step 3 - Sideload WebDriverAgent (free Apple ID)
 
 1. Install [Sideloadly](https://sideloadly.io).
 2. Choose the official Appium release list for your WDA version:
@@ -85,7 +91,7 @@ iOS version and exact error before troubleshooting. Packaging correctness and
 successful signing are separate checks; this guide does not promise the latest
 WDA release will sign successfully with your Sideloadly version.
 
-### Step 3b — enable touch input
+### Step 3b - enable touch input
 
 The original tested workflow used Sideloadly 0.60, which left the nested test
 bundle unsigned. Do not assume that behavior for every version. One command
@@ -117,7 +123,7 @@ Sideloadly at all.
 again (click Start in Sideloadly once when it asks). `phone-harness doctor`
 detects the expiry and reminds you.
 
-## Step 4 — verify
+## Step 4 - verify
 
 ```bat
 pip install -r requirements.txt
@@ -130,7 +136,7 @@ Fix the first FAIL it prints, run again, until all green. Then:
 python launch.py
 ```
 
-Your phone screen appears in the browser. Click it — the phone taps.
+Your phone screen appears in the browser. Click it and the phone taps.
 
 **iOS 27 or later?** The picture switches to real time by itself a second or two
 after the page opens. Press **Speed** under it to check: it shows about 60 frames

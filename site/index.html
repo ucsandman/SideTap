@@ -114,6 +114,12 @@ h2{font-size:clamp(24px,3vw,32px);font-weight:800;letter-spacing:-.02em;line-hei
    wider span, which would leave a hole in the last row. */
 .grid .card:last-child{grid-column:1/-1}
 
+/* photo picker */
+#photos{scroll-margin-top:90px}
+.shot{margin-top:36px}
+.shot .frame img{display:block;width:100%;height:auto}
+.shot figcaption{margin-top:12px;font-size:13px;color:var(--ink3)}
+
 /* install */
 .install-cols{margin-top:44px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
 .install-cols .termbox:first-child{border-color:var(--blue)}
@@ -293,7 +299,7 @@ body.stopped *{animation-play-state:paused!important}
       </div>
       <div class="card">
         <h3><span class="ic"></span>Camera roll to your PC</h3>
-        <p>One button copies new photos and videos to a folder you pick, over the USB cable. No iCloud, no emailing yourself. Files already pulled are skipped, so re-runs only fetch what's new.</p>
+        <p>Browse the roll as thumbnails, tick what you want, and copy it to any folder or external drive over the USB cable. No iCloud, no emailing yourself. <a href="#photos">See it below</a>.</p>
       </div>
       <div class="card">
         <h3><span class="ic"></span>Native MCP tools</h3>
@@ -312,6 +318,17 @@ body.stopped *{animation-play-state:paused!important}
         <p>Anyone who can text you can put words in your agent's input. Once the agent has read your screen or your messages, a send stops and waits for you to approve the exact text. Running out of time refuses it. One click switches it between always, flagged only, and off, and no tool call can reach that setting. The text you approve is also the text that sends: the compose bar is read back before the send, and anything that does not match what you approved is refused rather than delivered. It bounds what an injection can send, not what it can tap, and the README says so plainly instead of pretending a filter catches everything.</p>
       </div>
     </div>
+  </div>
+</section>
+
+<section id="photos" style="padding-top:0">
+  <div class="wrap">
+    <h2>Get photos off your iPhone without iCloud.</h2>
+    <p class="lead">Your whole camera roll, in your browser, over the cable. Tick a few photos, a whole month, or everything. Pick a folder or an external drive in the normal Windows folder window, then copy. It checks the free space first and skips what is already there.</p>
+    <figure class="shot">
+      <div class="frame"><img src="/assets/photo-picker.webp" width="2160" height="1500" loading="lazy" decoding="async" alt="SideTap's photo picker: an iPhone camera roll as a grid of thumbnails grouped by month, all 1,910 items ticked, ready to copy 30.5 GB to a folder on an external drive."></div>
+      <figcaption>A real camera roll: 1,910 items, 30.5 GB. Thumbnails blurred for privacy.</figcaption>
+    </figure>
   </div>
 </section>
 

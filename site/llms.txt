@@ -1,6 +1,6 @@
 # SideTap
 
-> SideTap lets an LLM agent see and control a real iPhone (iOS 17+) from a Windows PC over USB. No Mac, no jailbreak, no Appium server; a free Apple ID is enough. Open source, MIT.
+> SideTap lets an LLM agent see and control a real iPhone (iOS 17+) from a Windows PC over USB. No Mac, no jailbreak, no Appium server; a free Apple ID is enough. Open source, MIT. It also copies photos and videos from the iPhone to any Windows folder or external drive over the cable: browse thumbnails, tick, copy, no iCloud.
 
 - [Home](https://sidetap.io/): what it does, install command, Pro waitlist
 - [Source and README](https://github.com/ucsandman/SideTap): full docs, helper API, MCP server, security notes

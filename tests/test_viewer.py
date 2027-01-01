@@ -127,7 +127,14 @@ class StubClient:
 
 
 @pytest.fixture()
-def base_url():
+def base_url(monkeypatch, tmp_path):
+    monkeypatch.setattr(viewer.config, "STATE_DIR", tmp_path)
+    # A failed orientation probe also tries capture's independent WDA client.
+    def no_frame(**kwargs):
+        raise viewer.capture.CaptureError("offline")
+
+    monkeypatch.setattr(viewer.capture, "screenshot_png", no_frame)
+    monkeypatch.setattr(viewer, "_LAST_STATUS", None)
     server = ThreadingHTTPServer(("127.0.0.1", 0), viewer.Handler)
     original = viewer.Handler.client
     stub = StubClient()
@@ -146,11 +153,12 @@ def base_url():
     # helpers keeps its own size memo, on the same reasoning, and /api/home
     # reaches the phone through it.
     helpers._size_cache.update({"wh": None, "session_id": None, "orientation": None})
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
     try:
         yield f"http://127.0.0.1:{server.server_port}"
     finally:
         server.shutdown()
+        server.server_close()
         viewer.Handler.client = original
         helpers._client = original_helpers_client
         helpers._invalidate_tree()
@@ -506,6 +514,17 @@ def test_status_reports_input_down_after_wda_dies_behind_the_cache(
 
     client.window = None  # WDA dies; session_id keeps its stale in-memory value
     assert requests.get(base_url + "/api/status", timeout=5).json()["input"] is False
+
+
+def test_busy_status_cannot_resurrect_a_disconnected_phone(base_url):
+    viewer.Handler.client.window = (390, 844)
+    assert requests.get(base_url + "/api/status", timeout=5).json()["input"]
+    viewer.Handler.client.window = None
+    assert requests.get(base_url + "/api/status", timeout=5).json()["link"] == "down"
+    with viewer._ACTION_LOCK:
+        status = requests.get(base_url + "/api/status", timeout=5).json()
+    assert status["link"] == "down"
+    assert not status["input"] and status["window"] is None
 
 
 def test_status_refetches_the_window_after_a_rotation(base_url, monkeypatch):

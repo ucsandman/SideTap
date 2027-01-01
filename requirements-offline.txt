@@ -1,0 +1,7 @@
+# No USB, signing services or Apple credentials. See docs/offline.md.
+requests>=2.31
+mcp>=1.9,<2
+cryptography>=42
+pytest
+# Draw and encode synthetic PNG and MJPEG frames in tests/offline.py.
+Pillow>=10.1

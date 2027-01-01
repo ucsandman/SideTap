@@ -142,3 +142,83 @@ def test_an_unreadable_setting_fails_safe_to_always(monkeypatch, junk):
 def test_case_and_whitespace_are_tolerated(monkeypatch):
     monkeypatch.setattr(config, "SEND_APPROVAL", "  FLAGGED \n")
     assert approval.mode() == "flagged"
+
+
+def test_denial_cannot_be_replaced_before_agent_polls(monkeypatch):
+    # Two tabs answer the same card between successive agent polls.
+    clicks = []
+
+    def two_tabs(_delay):
+        request_id = approval.pending()["id"]
+        clicks.append(approval.decide(request_id, "deny"))
+        clicks.append(approval.decide(request_id, "approve"))
+
+    monkeypatch.setattr(approval.time, "sleep", two_tabs)
+    assert approval.request("Fixture", "one", [], "screen", timeout=5) == "deny"
+    assert clicks == [True, False]
+
+
+@pytest.mark.parametrize("field", ["contact", "text"])
+def test_changed_card_cannot_authorize_original_send(monkeypatch, field):
+    import json
+
+    def answer(_delay):
+        card = approval.pending()
+        card[field] = "different"
+        approval.pending_file().write_text(json.dumps(card), encoding="utf-8")
+        approval.decide(card["id"], "approve")
+
+    monkeypatch.setattr(approval.time, "sleep", answer)
+    assert approval.request("Fixture", "one", [], "screen", timeout=5) == "deny"
+
+
+def test_approval_after_deadline_is_too_late(monkeypatch):
+    now = [1.0]
+    monkeypatch.setattr(approval.time, "monotonic", lambda: now[0])
+
+    def late_click(_delay):
+        now[0] += 2
+        approval.decide(approval.pending()["id"], "approve")
+
+    monkeypatch.setattr(approval.time, "sleep", late_click)
+    assert approval.request("Fixture", "one", [], "screen", timeout=1) == "timeout"
+
+
+def test_broken_viewer_setting_cannot_reenable_env_bypass(monkeypatch):
+    monkeypatch.setattr(config, "SEND_APPROVAL", "off")
+    approval.mode_file().write_text("alw", encoding="utf-8")
+    assert approval.mode() == "always"
+
+
+def _competing_agent(directory, contact, start, results):
+    config.STATE_DIR = directory
+    start.wait(timeout=10)
+    results.put((contact, approval.request(contact, "one", [], "screen", timeout=10)))
+
+
+def test_two_processes_cannot_share_one_approval(tmp_path):
+    import multiprocessing
+
+    ctx = multiprocessing.get_context("spawn")
+    start = ctx.Barrier(2)
+    results = ctx.Queue()
+    agents = [
+        ctx.Process(target=_competing_agent, args=(tmp_path, name, start, results))
+        for name in ("One", "Two")
+    ]
+    for agent in agents:
+        agent.start()
+    try:
+        other, result = results.get(timeout=15)
+        assert result == "busy"
+        card = approval.pending()
+        assert card["contact"] != other
+        assert approval.decide(card["id"], "approve")
+        assert results.get(timeout=10) == (card["contact"], "approve")
+    finally:
+        for agent in agents:
+            agent.join(timeout=12)
+        results.close()
+    assert all(agent.exitcode == 0 for agent in agents)
+    assert not approval.pending_file().exists()
+    assert not approval.decision_file().exists()

@@ -50,6 +50,11 @@
   #screen { display:block; height:100%; width:auto; max-width:100%;
             background:#000; cursor:crosshair; user-select:none; -webkit-user-drag:none; touch-action:none; }
   #screen.dead { opacity:.25; }
+  #screen-state:not(:empty) {
+    position:absolute; inset:0; display:grid; place-items:center;
+    background:rgba(10,17,26,.68); color:var(--text); font-weight:600;
+    text-align:center; padding:12px; pointer-events:none;
+  }
   #tap-dot { position:absolute; width:22px; height:22px; border-radius:50%; border:2px solid var(--accent); background:rgba(68,147,248,.35); transform:translate(-50%,-50%); pointer-events:none; opacity:0; transition:opacity .5s; }
   /* The swipe echo. A drag's only feedback was a dot at its START point AFTER
      release, and the wheel flick had none at all — flushWheel fetches
@@ -102,8 +107,9 @@
   #send-approval .msg, #full-approval .msg {
     margin:6px 0; padding:6px 8px; border-radius:var(--r2);
     background:rgba(0,0,0,.25); color:var(--text);
-    max-height:6em; overflow:hidden; word-break:break-word;
+    max-height:6em; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere;
   }
+  #full-approval .msg { max-height:42vh; }
   #send-approval .why, #full-approval .why { font-size:11.5px; opacity:.9; }
   #send-approval .row, #full-approval .row { display:flex; gap:var(--s2); margin-top:var(--s2); }
   #send-approval button, #full-approval button { flex:1 1 0; font-weight:700; }
@@ -425,7 +431,7 @@
               padding:var(--s4); box-shadow:0 24px 60px rgba(0,0,0,.6); }
   #ov-head { display:flex; align-items:center; gap:var(--s2); flex:0 0 auto; }
   #ov-title { font-weight:600; font-size:15px; flex:1; }
-  #ov-body { flex:1 1 auto; min-height:0; overflow:hidden; }
+  #ov-body { flex:1 1 auto; min-height:0; overflow:auto; overflow-wrap:anywhere; }
   #ov-close { border:0; background:none; padding:13px; font-size:16px; }
 
   /* Under ~1100px the three-column dashboard cannot hold its content beside the
@@ -437,7 +443,9 @@
     #phone-pane { width:100%; height:auto; }
     #screen-slot { height:70vh; }
     #side { height:auto; max-width:none; }
-    #dash-grid { grid-template-columns:1fr; grid-template-rows:none;
+    #dash-header { flex-wrap:wrap; }
+    #paste-text, #console-in { min-width:0; }
+    #dash-grid { grid-template-columns:minmax(0, 1fr); grid-template-rows:none;
                  grid-template-areas:"actions" "agent" "phone" "console"; }
     .col, #activity-list, #sent-list, #console-out, #thread-list { overflow:visible; }
     #col-agent #activity, #col-agent #sent, #console-out, #debug-body, #thread { flex:0 0 auto; }
@@ -461,6 +469,7 @@
     <div id="screen-slot">
       <div id="screen-wrap">
         <img id="screen" alt="phone screen" src="/api/screenshot">
+        <div id="screen-state" role="status"></div>
         <div id="tap-dot"></div>
         <div id="hold-ring"></div>
         <div id="swipe-echo"></div>
@@ -669,6 +678,7 @@ let streaming = false;
 // one at a time. The same "one request at a time (never overlapping)" rule
 // poll() already follows.
 let statusInFlight = false;
+let lastLink = null;
 // How long the phone may answer nothing before the picture is called frozen.
 // Above _HEAL_MIN_SILENCE (45s) and above every legitimate long hold — unlock
 // from a fresh lock ~11s, the first gesture after a deep sleep 20.5s,
@@ -793,8 +803,30 @@ async function loadStatus() {
     linkStarting = s.starting === true;
     // Bring-up just finished and checks are still failing (a retry is pending):
     // ask them again NOW instead of waiting out the backoff.
-    if (wasStarting && !linkStarting && doctorTimer) { doctorTries = 0; loadDoctor(); }
+    const changed = lastLink !== null && lastLink !== link;
+    lastLink = link;
+    // An ended multipart stream can leave the last frame on screen without
+    // firing onerror. Drop it on disconnect and reopen it after a wedge.
+    if (streaming && (link === 'down' || (changed && link === 'up'))) {
+      streaming = false;
+      screen.onload = screen.onerror = null;
+      screen.removeAttribute('src');
+      if (!s.mjpeg) poll();
+    }
     if (s.mjpeg) startStream(s.mjpeg);
+    if (changed || (wasStarting && !linkStarting && doctorTimer)) {
+      doctorTries = 0;
+      loadDoctor();
+    }
+    if (changed) {
+      hintHoldUntil = 0;
+      if (inputEnabled) schedulePhoneRefresh();
+      else {
+        document.getElementById('strip-info').textContent = '';
+        document.getElementById('phone-rows').textContent = 'Phone information unavailable';
+        renderPageChips(null);
+      }
+    }
     // A frozen MJPEG frame looks perfectly live: the stream just stops
     // receiving parts, the <img> holds its last frame and never fires onerror,
     // and /api/status still answers 200, so nothing here used to dim. Gate on
@@ -804,6 +836,10 @@ async function loadStatus() {
     // dimming that is the same lying-status bug pointed the other way.
     const stalled = streaming && (s.silent_for || 0) >= STALL_SECONDS;
     screen.classList.toggle('dead', stalled);
+    if (stalled) inputEnabled = false;
+    document.getElementById('screen-state').textContent = stalled ? 'Screen frozen'
+      : link === 'wedged' ? 'Phone unresponsive'
+      : !points ? 'No screen available' : '';
     if (Date.now() >= hintHoldUntil) {
       // The frozen picture is the one fact nothing else on the page corrects:
       // the dim says something is wrong, only this line says what. It claims
@@ -817,7 +853,9 @@ async function loadStatus() {
         ? 'Click to tap · drag to swipe · type to send keys.'
         : link === 'wedged'
           ? 'The app in front is holding the link — click Restart link to put the Home Screen back.'
-          : 'Live view is on. Touch input needs the signed driver (see checks →).';
+          : !points
+            ? 'No screen available. Check the connection and restart the link.'
+            : 'Live view is on. Touch input needs the signed driver (see checks →).';
     }
     // First run (WDA has never published a session): offer the setup wizard.
     setupNeeded = s.setup_done === false;
@@ -838,8 +876,13 @@ async function loadStatus() {
     updateActionAvail();
     // Loud by default: WDA has no auth, so exposure is a banner, not a tab.
     document.getElementById('lan-banner').hidden = s.lan_exposed !== true;
+    return changed;
   } catch (e) {
-    points = null; screen.classList.add('dead');
+    points = null; inputEnabled = false; screen.classList.add('dead');
+    updateActionAvail();
+    document.getElementById('screen-state').textContent = 'Viewer unreachable';
+    document.getElementById('click-hint').textContent = 'Viewer unreachable. Input paused.';
+    lastLink = 'unreachable';
     linkStarting = false;   // can't confirm a bring-up: stop claiming one
   } finally {
     statusInFlight = false;
@@ -964,8 +1007,8 @@ function approvalHtml(p) {
     <div class="why">It read your phone (${escapeHtml(p.taint_source)}) before asking to send this.</div>
     ${flags}
     <div class="row">
-      <button class="deny" onclick="decideSend('${p.id}','deny')">Deny</button>
-      <button class="approve" onclick="decideSend('${p.id}','approve')">Approve</button>
+      <button class="deny">Deny</button>
+      <button class="approve">Approve</button>
     </div>`;
 }
 async function decideSend(id, decision) {
@@ -973,6 +1016,7 @@ async function decideSend(id, decision) {
     await getJSON('/api/send_decision', {method:'POST', headers:JSON_HDR,
       body: JSON.stringify({ id, decision })});
   } catch (e) { /* no answer reaches the agent: its send times out and denies */ }
+  if (approvalShown !== id) return;  // another card may have arrived meanwhile
   approvalShown = null;
   document.getElementById('send-approval').hidden = true;
   if (ovOpen === 'full-approval') closeOverlay();
@@ -987,14 +1031,18 @@ async function loadApproval() {
       if (ovOpen === 'full-approval') closeOverlay();
       return;
     }
+    // Preserve scroll position while the human reviews a long message.
+    if (approvalShown === pending.id) return;
     const html = approvalHtml(pending);
-    box.innerHTML = html;
-    document.getElementById('full-approval').innerHTML = html;
-    box.hidden = false;
-    if (approvalShown !== pending.id) {   // demand attention once per request
-      approvalShown = pending.id;
-      openOverlay('full-approval', 'Approve this send?');
+    for (const card of [box, document.getElementById('full-approval')]) {
+      card.innerHTML = html;
+      for (const verdict of ['deny', 'approve']) {
+        card.querySelector('.' + verdict).onclick = () => decideSend(pending.id, verdict);
+      }
     }
+    box.hidden = false;
+    approvalShown = pending.id;
+    openOverlay('full-approval', 'Approve this send?');
   } catch (e) { /* panel is best-effort */ }
 }
 
@@ -1035,6 +1083,7 @@ async function loadPhone() {
   if (document.hidden) return;   // hidden tab: stop touching the phone over USB
   try {
     const p = await getJSON('/api/phone');
+    if (lastLink && lastLink !== 'up') return;
     const bits = [];
     if (p.battery && p.battery.level != null)
       bits.push('🔋' + Math.round(p.battery.level * 100) + '%');
@@ -1814,7 +1863,7 @@ document.getElementById('btn-up').onclick = async () => {
     showHint(j.ok ? 'Link is up.' : 'Restart failed. See checks.');
   } catch (e) { showHint('Restart failed. See checks.'); }
   btn.disabled = false; btn.textContent = 'Restart link';
-  loadDoctor();
+  if (!await loadStatus()) loadDoctor();
 };
 async function lockPorts(btn) {
   btn.disabled = true;

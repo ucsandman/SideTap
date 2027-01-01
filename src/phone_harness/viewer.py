@@ -777,17 +777,17 @@ class Handler(BaseHTTPRequestHandler):
                         window = {"width": pw, "height": ph}
                     except Exception:
                         window = None
-                    self._json(
-                        {
-                            "window": window,
-                            "input": False,
-                            "link": link,
-                            "mjpeg": None,
-                            "lan_exposed": _LAN_STATE["exposed"],
-                            "boot": _BOOT_ID,
-                            **fresh,
-                        }
-                    )
+                    # Busy polls must preserve the most recent failure, too.
+                    # Otherwise a gesture resurrects the last healthy picture.
+                    _LAST_STATUS = {
+                        "window": window,
+                        "input": False,
+                        "link": link,
+                        "mjpeg": None,
+                        "lan_exposed": _LAN_STATE["exposed"],
+                        "boot": _BOOT_ID,
+                    }
+                    self._json({**_LAST_STATUS, **fresh})
             elif path == "/api/phone":
                 global _LAST_PHONE
                 if _ACTION_LOCK.locked() and _LAST_PHONE is not None:

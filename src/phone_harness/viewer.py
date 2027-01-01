@@ -1003,6 +1003,9 @@ class Handler(BaseHTTPRequestHandler):
                     self.client.key_press(str(payload["key"]))
                 self._json({"ok": True})
             elif path == "/api/enter":
+                # Fresh real-time text in Messages needs no button: there a
+                # keyboard Return IS Send, and it queues behind the text on the
+                # same keyboard. Everything else:
                 # A bare Enter while typing into the phone: tap Send when a
                 # Send button is on screen (Messages, and any app that labels
                 # it so), else a Return. Shift+Enter / Ctrl+Enter never come
@@ -1023,6 +1026,15 @@ class Handler(BaseHTTPRequestHandler):
                 until = time.monotonic() + min(wait, _SEND_APPEARS)
                 with _human_gesture(self.client):
                     helpers._invalidate_tree()
+                    if (
+                        age is not None
+                        and live.watching()
+                        and (self.client.active_app() or {}).get("bundleId")
+                        == helpers.BUNDLE_IDS["messages"]
+                        and live.press_enter()
+                    ):
+                        self._json({"ok": True, "sent": False})  # not confirmed
+                        return
                     with trust.internal():  # a bookkeeping read; the human typed this
                         send = helpers._find_send_button(tries=1)
                         while not send and time.monotonic() < until:
@@ -1033,7 +1045,7 @@ class Handler(BaseHTTPRequestHandler):
                         w, h = helpers._window_size() if live.watching() else (0, 0)
                         if not (w and h and live.tap(x / w, y / h)):
                             self.client.tap(x, y)
-                    elif not live.type_now("\n"):
+                    elif not live.press_enter():
                         self.client.type_text("\n")
                 self._json({"ok": True, "sent": bool(send)})
             elif path == "/api/clipboard":

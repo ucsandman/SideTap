@@ -424,16 +424,20 @@ class Wda:
 
     def __init__(self, appears_at_look=1):
         self.looks, self.acts, self.at = 0, [], appears_at_look
+        self.app = "com.example.chat"
+
+    def active_app(self):
+        return {"bundleId": self.app}
 
     def set_wait_for_idle(self, seconds):
         self.acts.append(("idle", seconds))
 
-    def find_first(self, chain):
+    def find_first(self, chain):  # noqa: vulture
         assert "Button" in chain and "send" in chain
         self.looks += 1
         return "id" if self.at and self.looks >= self.at else None
 
-    def element_rect(self, eid):
+    def element_rect(self, _eid):  # noqa: vulture
         return {"x": 373, "y": 900, "width": 39, "height": 28}
 
     def tap(self, x, y):
@@ -442,7 +446,7 @@ class Wda:
     def type_text(self, text):
         self.acts.append(("type", text))
 
-    def source(self):
+    def source(self):  # noqa: vulture
         raise AssertionError("Enter must not read the whole screen")
 
 
@@ -475,11 +479,10 @@ def test_enter_right_after_typing_waits_for_the_send_button(world, monkeypatch):
 
 
 def test_enter_long_after_typing_looks_once_and_returns(world, monkeypatch):
-    world.info["keymap"]["\n"] = (40, False)
     wda = Wda(appears_at_look=0)
     r = enter(world, monkeypatch, wda, {"typed_ago": 5})
     assert r.json() == {"ok": True, "sent": False} and wda.looks == 1
-    assert ("text", "\n") in world.sent
+    assert ("key", "Enter", ()) in world.sent
     assert not any(a[0] == "type" for a in wda.acts)
 
 
@@ -491,16 +494,32 @@ def test_enter_without_the_live_path_uses_wda_once(world, monkeypatch):
 
 
 def test_an_unconfirmed_return_is_reported_and_not_typed_again(world, monkeypatch):
-    world.info["keymap"]["\n"] = (40, False)
     world.answer = False
-    wda = Wda(appears_at_look=0)
-    r = enter(world, monkeypatch, wda, {})
+    wda = Wda()
+    wda.app = "com.apple.MobileSMS"
+    r = enter(world, monkeypatch, wda, {"typed_ago": 0})
     assert r.status_code >= 400
+    assert not [s for s in world.sent if s[0] == "touch"]
     assert not any(a[0] == "type" for a in wda.acts)
 
 
-def test_stop_keeps_enter_off_the_live_finger(world, monkeypatch):
+def test_fresh_text_in_messages_is_sent_by_return_without_a_button(world, monkeypatch):
+    wda = Wda()
+    wda.app = "com.apple.MobileSMS"
+    assert enter(world, monkeypatch, wda, {"typed_ago": 0.0}).json()["ok"]
+    assert world.sent == [("key", "Enter", ())] and wda.looks == 0
+
+
+def test_an_old_draft_in_messages_still_gets_its_send_button_tapped(world, monkeypatch):
+    wda = Wda()  # nothing typed from here lately: the field may not have the caret
+    wda.app = "com.apple.MobileSMS"
+    assert enter(world, monkeypatch, wda, {}).json()["sent"] is True
+    assert [s[0] for s in world.sent] == ["touch", "touch"]
+
+
+def test_stop_keeps_enter_off_the_live_finger_and_keyboard(world, monkeypatch):
     world.stop["on"] = True
     wda = Wda()
-    enter(world, monkeypatch, wda, {})
-    assert not [s for s in world.sent if s[0] == "touch"]  # WDA refuses and says why
+    wda.app = "com.apple.MobileSMS"
+    enter(world, monkeypatch, wda, {"typed_ago": 0})
+    assert not world.sent  # WDA refuses and says why

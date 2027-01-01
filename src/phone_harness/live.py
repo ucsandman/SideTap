@@ -73,15 +73,15 @@ def tap(x: float, y: float) -> bool:
     return True
 
 
-def type_now(text: str) -> bool:
-    """Type on the real-time keyboard. False, with nothing typed, when it is off.
-    Same lock rule as tap(). Once handed over it is never typed again by WDA:
-    a slow answer may still have landed."""
-    if not watching() or stop_engaged() or not ENGINE.can_type(text):
+def press_enter() -> bool:
+    """Press Return on the real-time keyboard. False, with nothing pressed, when
+    it is off. Same lock rule as tap(). Once handed over it is never pressed
+    again by WDA: a slow answer may still have landed, and it can be a send."""
+    if not watching() or stop_engaged() or not ENGINE.info.get("keymap"):
         return False
-    if not ENGINE.type_text(text).result(_KEY_WAIT):
-        raise RuntimeError("the phone did not confirm the key")
-    _append_activity(f"live type ({len(text)} char{'' if len(text) == 1 else 's'})")
+    if not ENGINE.press_key("Enter").result(_KEY_WAIT):
+        raise RuntimeError("the phone did not confirm Enter")
+    _append_activity("live enter")
     return True
 
 

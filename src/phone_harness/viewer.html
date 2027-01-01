@@ -1465,7 +1465,7 @@ async function fireEnter() {
   enterPending = false;
   try {
     if (!inputEnabled && Live.canType('\n')) {   // no WDA to look for a Send button
-      if (!await Live.text('\n')) await reportNotSent(null, 'Enter');
+      if (!await Live.key('Enter')) await reportNotSent(null, 'Enter');
       return;
     }
     // Send shows up only after the phone drew the text, so say how fresh it is.

@@ -5,7 +5,7 @@
 # What it does (all local, all visible below):
 #   1. Installs Python 3.12 if the machine has no Python (via winget).
 #   2. Downloads the SideTap app to %LOCALAPPDATA%\SideTap\app.
-#   3. Installs the two Python packages SideTap needs (requests, mcp).
+#   3. Installs the Python packages listed in the app's requirements.txt.
 #   4. Downloads go-ios (the USB phone tool) — no Node.js needed.
 #   5. Installs the Apple Devices app (USB driver) if it is missing.
 #   6. Puts a SideTap shortcut on the Desktop and Start Menu.
@@ -174,10 +174,11 @@ if (-not (Test-AppleDriver)) {
     Write-Host '  2. Replug the iPhone, unlock it, tap Trust.' -ForegroundColor Red
     Write-Host ''
 }
-Write-Host 'Apple makes you do the last steps yourself (about 10 minutes, once):'
+Write-Host 'Apple makes you do the last steps yourself (about 20 minutes, once):'
 Write-Host '  1. Plug in your iPhone. Unlock it. Tap Trust.'
 Write-Host '  2. The SideTap window that opens next walks you through the rest'
 Write-Host '     (Developer Mode, WebDriverAgent via Sideloadly).'
+Write-Host '  Guide with pictures: https://sidetap.io/guide'
 Write-Host ''
 if (-not $env:SIDETAP_NO_LAUNCH) {
     Write-Host 'Starting SideTap...'

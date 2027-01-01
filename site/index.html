@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SideTap · your iPhone, driven from Windows</title>
-<meta name="description" content="Let an LLM agent see and control a real iPhone from a Windows desktop. No Mac, no jailbreak, free Apple ID. Open source, MIT.">
+<meta name="description" content="See and control your real iPhone from a Windows PC over USB, by hand or with an AI agent. No Mac, no jailbreak, free Apple ID. Open source, MIT.">
 <link rel="icon" href="/assets/favicon.ico">
 <link rel="canonical" href="https://sidetap.io/">
 <meta property="og:title" content="SideTap · your iPhone, driven from Windows">
-<meta property="og:description" content="Let an LLM agent see and control a real iPhone from Windows over USB. No Mac. No jailbreak. Kill switch included.">
+<meta property="og:description" content="See and control your real iPhone from a Windows PC over USB, by hand or with an AI agent. No Mac. No jailbreak. STOP button included.">
 <meta property="og:image" content="https://sidetap.io/assets/og.png">
 <meta property="og:url" content="https://sidetap.io/">
 <meta property="og:type" content="website">
@@ -16,495 +16,206 @@
 <meta name="twitter:image" content="https://sidetap.io/assets/og.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/site.css?v=1">
 <style>
-:root{
-  --bg:#101418; --surface:#1a2129; --surface2:#222b36; --line:#313b46;
-  --ink:#e8edf2; --ink2:#c4cdd6; --ink3:#8a97a5;
-  --blue:#4493f8; --red:#f85149; --green:#3fb950;
-  --mono:'JetBrains Mono',ui-monospace,Consolas,monospace;
-  --sans:'Inter',system-ui,-apple-system,sans-serif;
+.hero{padding-top:64px}
+.hero-top{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:28px 6%;align-items:end}
+.hero .lead{margin-top:0}
+.act{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;margin:32px 0 40px}
+.act .cmd{flex:1 1 440px}
+.act>a{display:inline-flex;align-items:center;min-height:46px;font-weight:600}
+.act .note{flex-basis:100%}
+.killrow{display:flex;align-items:center;gap:18px;margin-top:16px}
+.killrow p{color:var(--ink2);font-size:16px}
+.stopbtn{flex:none;min-width:126px;min-height:48px;font:700 15px var(--mono);letter-spacing:.08em;color:var(--red);background:none;border:1.5px solid var(--red);border-radius:8px;cursor:pointer}
+.stopbtn:hover{background:rgba(248,81,73,.14)}
+.stopbtn[aria-pressed=true]{background:var(--red);color:var(--bg)}
+.first{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:7%;align-items:center}
+.first .btn{margin-top:28px}
+.ways{display:grid;grid-template-columns:1fr 1fr;gap:5%;margin-top:32px}
+.ways>div{min-width:0;border-top:1px solid var(--line);padding-top:18px}
+.ways pre{margin:14px 0;font:400 13.5px/1.65 var(--mono);color:var(--ink2);white-space:pre-wrap;overflow-wrap:anywhere}
+.tiers{display:grid;grid-template-columns:1fr 1fr;gap:6%;margin-top:32px}
+.tiers>div{min-width:0;border-top:1px solid var(--line);padding-top:18px}
+.price{font-size:30px;font-weight:800;letter-spacing:-.02em;margin:4px 0 12px}
+.price small{font-size:15px;font-weight:500;color:var(--ink3);letter-spacing:0}
+.tiers ul{padding-left:20px;color:var(--ink2);font-size:16px}
+.tiers li{margin-bottom:8px}
+#wl-form{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+#wl-form input{flex:1 1 200px;min-width:0;min-height:46px;background:var(--bg);border:1px solid var(--rule);border-radius:8px;color:var(--ink);font:16px var(--sans);padding:0 14px}
+.tiers label{display:block;margin-top:20px;font-weight:600;font-size:16px}
+.wl-msg{min-height:24px;margin-top:8px;font-size:15px;color:var(--ink2)}
+.wl-msg.ok{color:var(--green)} .wl-msg.err{color:var(--red)}
+@media (max-width:820px){
+  .hero{padding-top:40px}
+  .hero-top,.first,.ways,.tiers{grid-template-columns:1fr;gap:26px}
 }
-*{margin:0;padding:0;box-sizing:border-box}
-html{scroll-behavior:smooth}
-body{background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.55;-webkit-font-smoothing:antialiased}
-a{color:var(--blue);text-decoration:none}
-a:hover{text-decoration:underline}
-:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:4px}
-.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
-
-/* ---------- nav ---------- */
-nav{position:sticky;top:0;z-index:10;background:rgba(16,20,24,.94);border-bottom:1px solid var(--line)}
-.nav-in{display:flex;align-items:center;gap:28px;height:58px}
-.mark{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;color:var(--ink);letter-spacing:-.02em}
-.mark:hover{text-decoration:none}
-.mark svg{display:block}
-.nav-links{display:flex;gap:22px;margin-left:auto;font-size:14.5px;font-weight:500}
-.nav-links a{color:var(--ink2)}
-.nav-links a:hover{color:var(--ink);text-decoration:none}
-.nav-links a.gh{color:var(--blue)}
-
-/* ---------- hero ---------- */
-.hero{padding:76px 0 64px;display:grid;grid-template-columns:1.05fr .95fr;gap:56px;align-items:center}
-.hook{font-size:clamp(30px,4.6vw,46px);font-weight:800;letter-spacing:-.03em;line-height:1.12}
-.hook .from{color:var(--ink3)}
-.sub{margin-top:20px;font-size:17.5px;color:var(--ink2);max-width:46ch}
-.sub b{color:var(--ink);font-weight:600}
-.hero-ctas{margin-top:30px;display:flex;gap:14px;flex-wrap:wrap;align-items:center}
-.clone{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:11px 16px;font-family:var(--mono);font-size:14px;color:var(--ink)}
-.clone button{background:none;border:0;color:var(--blue);font-family:var(--mono);font-size:13px;cursor:pointer;padding:9px 8px}
-.clone button:hover{color:var(--ink)}
-.cta2{display:inline-block;background:var(--blue);color:var(--bg);font-size:14.5px;font-weight:600;padding:11px 20px;border-radius:8px}
-.cta2:hover{text-decoration:none;filter:brightness(1.1)}
-.oneliner{margin-top:14px;font-size:13px;color:var(--ink3)}
-.oneliner code{font-family:var(--mono);color:var(--ink2)}
-
-/* viewer frame */
-.frame{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.45)}
-.frame-bar{display:flex;align-items:center;gap:8px;padding:9px 14px;border-bottom:1px solid var(--line);font-family:var(--mono);font-size:11.5px;color:var(--ink3)}
-.dots{display:flex;gap:5px}
-.dot{width:7px;height:7px;border-radius:50%;background:var(--green)}
-.frame video{display:block;width:100%;height:auto;aspect-ratio:16/9}
-.feed{border-top:1px solid var(--line);padding:10px 14px;font-family:var(--mono);font-size:12px;min-height:96px;display:flex;flex-direction:column;justify-content:flex-end;gap:4px;background:var(--bg)}
-.feed-row{display:flex;gap:10px;color:var(--ink2);animation:rowin .25s ease}
-.feed-row .t{color:var(--ink3)}
-.feed-row .verb{color:var(--blue)}
-.feed-stopped{color:var(--red);font-weight:700}
-@keyframes rowin{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
-.frame-foot{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-top:1px solid var(--line)}
-.frame-foot .hint{font-size:12px;color:var(--ink3)}
-.stopbtn{font-family:var(--mono);font-weight:700;font-size:13px;letter-spacing:.08em;color:var(--red);background:rgba(248,81,73,.12);border:1.5px solid var(--red);border-radius:7px;padding:13px 22px;cursor:pointer}
-.stopbtn.resume{background:var(--red);color:var(--bg);box-shadow:0 0 0 3px rgba(248,81,73,.22)}
-.stopbtn:hover{background:rgba(248,81,73,.22)}
-.stopbtn.resume:hover{background:#ff6058}
-
-/* ---------- proof strip ---------- */
-.proof{border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--surface)}
-.proof-in{display:flex;flex-wrap:wrap;gap:8px 34px;justify-content:center;padding:15px 24px;font-family:var(--mono);font-size:13px;color:var(--ink2)}
-.proof-in span::before{content:"×";color:var(--ink3);margin-right:6px}
-.proof-in span.yes::before{content:"✓";color:var(--green)}
-
-/* ---------- sections ---------- */
-section{padding:72px 0}
-.eyebrow{font-family:var(--mono);font-size:12.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--blue);margin-bottom:14px}
-h2{font-size:clamp(24px,3vw,32px);font-weight:800;letter-spacing:-.02em;line-height:1.2}
-.lead{margin-top:14px;color:var(--ink2);max-width:62ch;font-size:16.5px}
-
-/* chain diagram */
-.chain{margin-top:44px;display:flex;align-items:stretch;gap:0;flex-wrap:wrap}
-.node{flex:1;min-width:150px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px 16px;position:relative}
-.node h3{font-size:15px;font-weight:600}
-.node p{margin-top:6px;font-size:13px;color:var(--ink3);line-height:1.45}
-.node .tag{font-family:var(--mono);font-size:11px;color:var(--blue);display:block;margin-bottom:8px}
-.link-seg{display:flex;align-items:center;padding:0 4px}
-.link-seg svg{display:block}
-.pulse{animation:pulse 1.6s linear infinite}
-@keyframes pulse{0%{stroke-dashoffset:24}100%{stroke-dashoffset:0}}
-
-/* features */
-.grid{margin-top:44px;display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:22px}
-.card h3{font-size:15.5px;font-weight:600;display:flex;align-items:center;gap:9px}
-.card p{margin-top:9px;font-size:14px;color:var(--ink3);line-height:1.5}
-.card p code{font-family:var(--mono);font-size:12.5px;color:var(--ink2);background:var(--bg);padding:1px 5px;border-radius:4px}
-.card .ic{width:8px;height:8px;border-radius:2px;background:var(--blue);flex:none}
-.card.kill .ic{background:var(--red)}
-/* 9 single cards fill three rows exactly, then the injection card spans the
-   full width. The kill card keeps its emphasis through the red marker, not a
-   wider span, which would leave a hole in the last row. */
-.grid .card:last-child{grid-column:1/-1}
-
-/* photo picker */
-#photos{scroll-margin-top:90px}
-.shot{margin-top:36px}
-.shot .frame img{display:block;width:100%;height:auto}
-.shot figcaption{margin-top:12px;font-size:13px;color:var(--ink3)}
-
-/* install */
-.install-cols{margin-top:44px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
-.install-cols .termbox:first-child{border-color:var(--blue)}
-.termbox{background:var(--bg);border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.termbox header{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--surface)}
-.termbox header span{font-family:var(--mono);font-size:12px;color:var(--ink3)}
-.termbox header button{background:none;border:1px solid var(--line);border-radius:6px;color:var(--blue);font-family:var(--mono);font-size:12px;padding:8px 12px;cursor:pointer}
-.termbox header button:hover{border-color:var(--blue)}
-.termbox pre{padding:16px;font-family:var(--mono);font-size:12.5px;line-height:1.65;color:var(--ink2);overflow-x:auto;white-space:pre-wrap;word-break:break-word}
-.termbox pre .c{color:var(--ink3)}
-.termbox pre .g{color:var(--green)}
-.install-note{margin-top:16px;font-size:13.5px;color:var(--ink3)}
-
-/* pro */
-.pro{border-top:1px solid var(--line);background:linear-gradient(180deg,var(--surface) 0,var(--bg) 100%)}
-.pro-grid{margin-top:44px;display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
-.tier{min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:28px}
-.tier.paid{border-color:var(--blue)}
-.tier h3{font-size:17px;font-weight:800}
-.badge{font-family:var(--mono);font-size:11px;font-weight:400;letter-spacing:.06em;color:var(--ink3);border:1px solid var(--line);border-radius:99px;padding:2px 8px;margin-left:8px;vertical-align:middle}
-.tier .price{margin-top:8px;font-size:30px;font-weight:800;letter-spacing:-.02em}
-.tier .price small{font-size:14px;color:var(--ink3);font-weight:500}
-.tier ul{margin:18px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px;font-size:14px;color:var(--ink2)}
-.tier li::before{content:"✓";color:var(--green);font-family:var(--mono);margin-right:6px}
-.tier .ghost{margin-top:22px;display:inline-block;font-size:14px;padding:11px 16px;border:1px solid var(--blue);border-radius:8px}
-.tier .ghost:hover{background:var(--blue);color:var(--bg);text-decoration:none}
-.tier .preorder{margin-top:22px}
-.terms{margin-top:12px;font-size:13px;color:var(--ink3);line-height:1.5}
-.wl{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
-.wl-label{font-size:13.5px;color:var(--ink2);margin-bottom:10px}
-.wl form{display:flex;gap:10px}
-.wl input{flex:1;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--ink);font-family:var(--sans);font-size:14.5px;padding:11px 14px}
-.wl input::placeholder{color:var(--ink3)}
-.wl button{background:var(--blue);color:var(--bg);border:0;border-radius:8px;font-weight:600;font-size:14.5px;padding:11px 20px;cursor:pointer}
-.wl button:hover{filter:brightness(1.1)}
-.wl button:disabled{opacity:.45;cursor:not-allowed}
-.wl-msg{margin-top:10px;font-size:13.5px;color:var(--ink3);min-height:20px}
-.wl-msg.ok{color:var(--green)}
-.wl-msg.err{color:var(--red)}
-.pro-foot{margin-top:26px;font-size:13px;color:var(--ink3);max-width:70ch}
-
-/* footer */
-footer{border-top:1px solid var(--line);padding:34px 0 46px;font-size:13.5px;color:var(--ink3)}
-.foot-in{display:flex;flex-wrap:wrap;gap:12px 30px;align-items:center}
-.foot-in .mark{font-size:15px}
-.foot-links{display:flex;gap:22px;margin-left:auto}
-.foot-links a{color:var(--ink3)}
-.foot-links a:hover{color:var(--ink2)}
-
-@media (max-width:880px){
-  .hero{grid-template-columns:1fr;gap:40px;padding-top:48px}
-  .grid{grid-template-columns:1fr 1fr}
-  .card.kill{grid-column:auto}
-  .install-cols,.pro-grid{grid-template-columns:1fr}
-  .chain{flex-direction:column}
-  .link-seg{justify-content:center;align-self:center;width:42px;height:34px;transform:rotate(90deg)}
-}
-@media (max-width:560px){.grid{grid-template-columns:1fr}.nav-links{gap:14px}}
-@media (prefers-reduced-motion:reduce){
-  *{animation:none!important;transition:none!important}
-  html{scroll-behavior:auto}
-}
-body.stopped *{animation-play-state:paused!important}
 </style>
 </head>
 <body>
-
-<nav>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
   <div class="wrap nav-in">
-    <a class="mark" href="#top" aria-label="SideTap home">
+    <a class="mark" href="/" aria-label="SideTap home">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3" stroke="#4493f8" stroke-width="2"/><path d="M10 9l2.2 2.5L10 14" stroke="#4493f8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.4 14h1.8" stroke="#4493f8" stroke-width="1.8" stroke-linecap="round"/></svg>
       SideTap
     </a>
-    <div class="nav-links">
-      <a href="#how">How it works</a>
-      <a href="#install">Install</a>
+    <nav class="nav-links" aria-label="Main">
+      <a href="/guide">First run</a>
+      <a href="#speed">Speed</a>
+      <a href="#limits">Limits</a>
       <a href="#pro">Pro</a>
-      <a class="gh" href="https://github.com/ucsandman/SideTap">GitHub</a>
-    </div>
-  </div>
-</nav>
-
-<header class="hero wrap" id="top">
-  <div>
-    <h1 class="hook" id="hook">My PC just texted my mom. <span class="from">From my real iPhone.</span></h1>
-    <p class="sub">SideTap lets an LLM agent see and control a real iPhone from a Windows desktop, over USB. <b>No Mac. No jailbreak. No Appium server.</b> A free Apple ID is enough. Open source, MIT.</p>
-    <div class="hero-ctas">
-      <div class="clone">
-        <span id="clone-cmd">irm sidetap.io/install.ps1 | iex</span>
-        <button id="copy-clone" aria-label="Copy install command">copy</button>
-      </div>
-      <a class="cta2" href="#install">Set it up with an agent →</a>
-    </div>
-    <p class="oneliner">Works with Claude Code out of the box: <code>claude mcp add sidetap</code> turns the phone into native tool calls.</p>
-  </div>
-
-  <div class="frame" aria-label="SideTap live viewer demo">
-    <div class="frame-bar">
-      <span class="dots" aria-hidden="true"><span class="dot"></span><span class="dot"></span><span class="dot"></span></span>
-      <span>viewer · 11 checks ok · battery 82% · unlocked</span>
-    </div>
-    <video id="demo" src="/assets/demo.mp4" poster="/assets/demo-poster.jpg" autoplay muted loop playsinline></video>
-    <div class="feed" id="feed" aria-live="off"></div>
-    <div class="frame-foot">
-      <span class="hint" id="stop-hint">Every agent action, live. The switch works here too.</span>
-      <button class="stopbtn" id="stop" aria-pressed="false">STOP</button>
-    </div>
+      <a href="https://github.com/ucsandman/SideTap">GitHub</a>
+    </nav>
   </div>
 </header>
 
-<main>
-<div class="proof">
-  <div class="wrap proof-in">
-    <span>Mac</span><span>Xcode</span><span>jailbreak</span><span>Appium server</span><span>paid developer account</span><span class="yes">free Apple ID + a USB cable</span>
+<main id="main">
+<div class="hero wrap">
+  <div class="hero-top">
+    <h1>Your real iPhone, on your Windows PC.</h1>
+    <p class="lead">SideTap shows your iPhone in a browser tab over USB. Click it, scroll it, type on it. Hand it to an AI agent when you want to, and hit STOP when you don't.</p>
   </div>
+  <div class="act">
+    <div class="cmd"><code id="ps">irm https://sidetap.io/install.ps1 | iex</code><button class="btn" type="button" data-copy="ps">Copy install line</button></div>
+    <a href="/guide">See the first run</a>
+    <p class="note">Paste it into PowerShell. Free and open source. No Mac, no jailbreak, no paid Apple account. Needs Windows 10 or 11 and iOS 17 or later.</p>
+  </div>
+  <figure class="shot">
+    <div id="shot-run"><picture><source media="(max-width:600px)" srcset="/assets/phone.webp" width="828" height="1284"><img src="/assets/viewer.webp" width="2000" height="1250" fetchpriority="high" decoding="async" alt="SideTap in a browser: the iPhone's Settings screen on the left with STOP under it, and controls, agent activity and phone status on the right."></picture></div>
+    <div id="shot-stop" hidden><picture><source media="(max-width:600px)" srcset="/assets/phone-stopped.webp" width="828" height="1284"><img src="/assets/viewer-stopped.webp" width="2000" height="1250" loading="lazy" decoding="async" alt="The same SideTap page after STOP: the phone has a red border and a STOPPED label, and the button says RESUME."></picture></div>
+    <div class="killrow">
+      <button class="stopbtn" id="stop" type="button" aria-pressed="false">STOP</button>
+      <p id="stop-note" role="status">Running. You and your agent can both tap and type.</p>
+    </div>
+    <figcaption>Two real screenshots of SideTap with an iPhone 17 Pro Max plugged in. The button here only switches between them.</figcaption>
+  </figure>
 </div>
 
-<section id="how">
-  <div class="wrap">
-    <h2>One cable. Four hops. Real hands on a real phone.</h2>
-    <p class="lead">Every other iPhone automation route assumes you own a Mac. SideTap does not. It drives the phone through WebDriverAgent, so the agent reads the actual UI element tree: exact buttons, exact labels, exact coordinates. Not OCR guesses.</p>
-    <div class="chain">
-      <div class="node">
-        <span class="tag">iOS 17+</span>
-        <h3>iPhone</h3>
-        <p>WebDriverAgent sideloaded once with a free Apple ID.</p>
-      </div>
-      <div class="link-seg" aria-hidden="true"><svg width="34" height="12" viewBox="0 0 34 12"><line x1="0" y1="6" x2="34" y2="6" stroke="#313b46" stroke-width="2"/><line class="pulse" x1="0" y1="6" x2="34" y2="6" stroke="#4493f8" stroke-width="2" stroke-dasharray="6 18"/></svg></div>
-      <div class="node">
-        <span class="tag">USB</span>
-        <h3>go-ios</h3>
-        <p>Tunnel, app launch, port forward. The installer fetches it for you.</p>
-      </div>
-      <div class="link-seg" aria-hidden="true"><svg width="34" height="12" viewBox="0 0 34 12"><line x1="0" y1="6" x2="34" y2="6" stroke="#313b46" stroke-width="2"/><line class="pulse" x1="0" y1="6" x2="34" y2="6" stroke="#4493f8" stroke-width="2" stroke-dasharray="6 18"/></svg></div>
-      <div class="node">
-        <span class="tag">Python</span>
-        <h3>harness</h3>
-        <p>tap, swipe, type, read the screen. One helper call per intent.</p>
-      </div>
-      <div class="link-seg" aria-hidden="true"><svg width="34" height="12" viewBox="0 0 34 12"><line x1="0" y1="6" x2="34" y2="6" stroke="#313b46" stroke-width="2"/><line class="pulse" x1="0" y1="6" x2="34" y2="6" stroke="#4493f8" stroke-width="2" stroke-dasharray="6 18"/></svg></div>
-      <div class="node">
-        <span class="tag">you + agent</span>
-        <h3>viewer &amp; MCP</h3>
-        <p>Live screen in your browser. Native tool calls for the agent.</p>
-      </div>
-    </div>
+<section id="speed" class="wrap" aria-labelledby="h-speed">
+  <h2 id="h-speed">How fast it is, measured</h2>
+  <p class="lead">On iOS 27, SideTap now uses the phone's own full-resolution video and moves a virtual finger as you move the mouse. Same phone, same cable, old way against new way:</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Speed measurements">
+  <table>
+    <caption>iPhone 17 Pro Max, iOS 27.2.1, USB, Windows 11, RTX 3070 Ti, Chrome. January 1, 2027. Medians of 12 drags and 15 taps. <a href="https://github.com/ucsandman/SideTap/blob/main/docs/performance.md">Method and every number</a>.</caption>
+    <thead><tr><th scope="col">What you do</th><th scope="col">Before</th><th scope="col">Real time, iOS 27</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Scroll: new frames per second</th><td>37</td><td><strong>58</strong></td></tr>
+      <tr><th scope="row">Drag: until the screen moves</th><td>377 ms</td><td><strong>130 ms</strong></td></tr>
+      <tr><th scope="row">Tap: until the next page shows</th><td>273 ms</td><td><strong>181 ms</strong></td></tr>
+    </tbody>
+  </table>
   </div>
+  <p class="note" style="margin-top:18px">It isn't instant. We wanted a new page in under 100 ms and didn't get there, because most of that time is iOS opening the page. We couldn't measure the full delay from the phone's screen to yours. This is one phone on one PC, so yours may differ. Press Speed in SideTap to see your own numbers.</p>
 </section>
 
-<section id="features" style="padding-top:0">
-  <div class="wrap">
-    <h2>Built for agents. Supervised by you.</h2>
-    <div class="grid">
-      <div class="card">
-        <h3><span class="ic"></span>Real UI tree, not screenshots</h3>
-        <p><code>tap_text("General")</code> finds the actual element and taps its center. Coordinates are points, exact.</p>
-      </div>
-      <div class="card">
-        <h3><span class="ic"></span>Reads that fit a context window</h3>
-        <p>An agent pays for every byte it reads. Screen reads drop wrappers, geometry, and labels that just repeat the button they sit inside. 64% fewer tokens, measured on real screens. <code>ocr(full=True)</code> when you want the raw tree.</p>
-      </div>
-      <div class="card">
-        <h3><span class="ic"></span>Waits for the screen, not the clock</h3>
-        <p>Checking whether the screen had settled used to cost a fixed half second even when it had already stopped moving. It now compares straight away: <b>877ms down to 318ms</b>, measured on a real phone. A scroll that hunts through nine screens gets <b>five seconds</b> back. Connection reuse takes another 46% off every call to the phone.</p>
-      </div>
-      <div class="card">
-        <h3><span class="ic"></span>The loops agents hand-roll</h3>
-        <p><code>scroll_until_found("Notifications")</code> keeps going until the row is genuinely tappable, instead of stopping on one hidden under the nav bar. <code>find_on_home_screen</code> sweeps pages for an icon.</p>
-      </div>
-      <div class="card">
-        <h3><span class="ic"></span>Live viewer at ~34 fps</h3>
-        <p>Click to tap, drag to swipe, type on your keyboard. One-click Unlock and Restart link. Open apps lists what is running, as the app switcher would: click to bring one up, ✕ to close it.</p>
-      </div>
-      <div class="card">
-        <h3><span class="ic"></span>One-call flows</h3>
-        <p><code>send_message("Mom", "on my way")</code> opens Messages, finds the thread, types, sends. It empties the compose bar first, because iOS keeps an unsent draft per thread and typing lands after it. <code>read_messages</code> reads replies back. <code>send_image</code> sends a screenshot from your PC as an attachment, with a caption; Ctrl+V in the viewer plus a Send image button does the same by hand, and Copy phone image brings one back.</p>
-      </div>
-      <div class="card">
-        <h3><span class="ic"></span>Camera roll to your PC</h3>
-        <p>Browse the roll as thumbnails, tick what you want, and copy it to any folder or external drive over the USB cable. No iCloud, no emailing yourself. <a href="#photos">See it below</a>.</p>
-      </div>
-      <div class="card">
-        <h3><span class="ic"></span>Native MCP tools</h3>
-        <p>One command registers the whole helper API as typed tool calls in Claude Code or Claude Desktop. Or turn the same server into shell verbs with <a href="https://declick.dev">declick</a>: reads come back trimmed to the fields you asked for, the tool list stops riding in every prompt, and a subagent with no MCP tools can still drive the phone.</p>
-      </div>
-      <div class="card">
-        <h3><span class="ic"></span>A doctor that names the fix</h3>
-        <p><code>phone-harness doctor</code> walks the whole chain. Every FAIL tells you the exact command or click that repairs it. The viewer runs the same checks and re-runs them by itself until they pass, so a link that is still starting settles to green with nothing to click.</p>
-      </div>
-      <div class="card kill">
-        <h3><span class="ic"></span>Kill switch + live activity feed</h3>
-        <p>Every tap, swipe, and keystroke count shows up as it happens. One red button freezes every agent action while you keep watching. Typed text is never logged, only its length.</p>
-      </div>
-      <div class="card">
-        <h3><span class="ic"></span>Prompt injection gate</h3>
-        <p>Anyone who can text you can put words in your agent's input. Once the agent has read your screen or your messages, a send stops and waits for you to approve the exact text. Running out of time refuses it. One click switches it between always, flagged only, and off, and no tool call can reach that setting. The text you approve is also the text that sends: the compose bar is read back before the send, and anything that does not match what you approved is refused rather than delivered. It bounds what an injection can send, not what it can tap, and the README says so plainly instead of pretending a filter catches everything.</p>
-      </div>
+<section id="first" class="wrap" aria-labelledby="h-first">
+  <div class="first">
+    <div>
+      <h2 id="h-first">Five steps to your first message</h2>
+      <p class="lead">Plan on about 20 minutes, once. Most of it is Apple's setup on the phone: Trust, Developer Mode, and signing one helper app with your free Apple ID. The guide has pictures, and says what "done" looks like at each step.</p>
+      <a class="btn ghost" href="/guide">Open the first-run guide</a>
     </div>
-  </div>
-</section>
-
-<section id="photos" style="padding-top:0">
-  <div class="wrap">
-    <h2>Get photos off your iPhone without iCloud.</h2>
-    <p class="lead">Your whole camera roll, in your browser, over the cable. Tick a few photos, a whole month, or everything. Pick a folder or an external drive in the normal Windows folder window, then copy. It checks the free space first and skips what is already there.</p>
-    <figure class="shot">
-      <div class="frame"><img src="/assets/photo-picker.webp?v=2" width="2160" height="1500" loading="lazy" decoding="async" alt="SideTap's photo picker: an iPhone camera roll as a grid of thumbnails grouped by month, all 1,910 items ticked, ready to copy 30.5 GB to a folder on an external drive."></div>
-      <figcaption>A real camera roll: 1,910 items, 30.5 GB. Thumbnails and filenames blurred for privacy.</figcaption>
+    <figure>
+      <svg class="plate" viewBox="0 0 530 450" role="img" aria-label="Drawing: five stacked sheets joined by one line. Connect, pair, move around, type and send, fix a delay."><defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 6L6 0" stroke="currentColor" stroke-width=".8" opacity=".6"/></pattern></defs><g transform="translate(0 372)"><path d="M30 0L190 -66L350 0L190 66Z" fill="var(--bg)" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M30 0L190 -66L350 0L190 66Z" fill="url(#hatch)" opacity=".8"/><path d="M30 0L190 66L350 0V6L190 72L30 6Z" fill="currentColor"/><path d="M356 0H384" stroke="currentColor" stroke-dasharray="2 4"/><text class="n" x="392" y="-7">1</text><text x="392" y="13">Connect</text></g><g transform="translate(0 296)"><path d="M30 0L190 -66L350 0L190 66Z" fill="var(--bg)" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M30 0L190 -66L350 0L190 66Z" fill="url(#hatch)" opacity=".8"/><path d="M30 0L190 66L350 0V6L190 72L30 6Z" fill="currentColor"/><path d="M356 0H384" stroke="currentColor" stroke-dasharray="2 4"/><text class="n" x="392" y="-7">2</text><text x="392" y="13">Pair</text></g><g transform="translate(0 220)"><path d="M30 0L190 -66L350 0L190 66Z" fill="var(--bg)" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M30 0L190 -66L350 0L190 66Z" fill="url(#hatch)" opacity=".8"/><path d="M30 0L190 66L350 0V6L190 72L30 6Z" fill="currentColor"/><path d="M356 0H384" stroke="currentColor" stroke-dasharray="2 4"/><text class="n" x="392" y="-7">3</text><text x="392" y="13">Move around</text></g><g transform="translate(0 144)"><path d="M30 0L190 -66L350 0L190 66Z" fill="var(--bg)" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M30 0L190 -66L350 0L190 66Z" fill="url(#hatch)" opacity=".8"/><path d="M30 0L190 66L350 0V6L190 72L30 6Z" fill="currentColor"/><path d="M356 0H384" stroke="currentColor" stroke-dasharray="2 4"/><text class="n" x="392" y="-7">4</text><text x="392" y="13">Type and send</text></g><g transform="translate(0 68)"><path d="M30 0L190 -66L350 0L190 66Z" fill="var(--bg)" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M30 0L190 -66L350 0L190 66Z" fill="url(#hatch)" opacity=".25"/><path d="M30 0L190 66L350 0V6L190 72L30 6Z" fill="currentColor"/><path d="M356 0H384" stroke="currentColor" stroke-dasharray="2 4"/><text class="n" x="392" y="-7">5</text><text x="392" y="13">Fix a delay</text></g><polyline points="110,382 150,282 190,232 230,132 270,72" fill="none" stroke="var(--blue)" stroke-width="3"/><circle cx="110" cy="382" r="6" fill="var(--blue)"/><circle cx="150" cy="282" r="6" fill="var(--blue)"/><circle cx="190" cy="232" r="6" fill="var(--blue)"/><circle cx="230" cy="132" r="6" fill="var(--blue)"/><circle cx="270" cy="72" r="6" fill="var(--blue)"/></svg>
     </figure>
   </div>
 </section>
 
-<section id="install">
-  <div class="wrap">
-    <h2>One line installs the PC side.</h2>
-    <p class="lead">Paste this into PowerShell. It installs Python, go-ios, and SideTap, and puts a shortcut on your Desktop. The viewer then opens and walks you through the phone side: Developer Mode and WebDriverAgent. About 10 minutes of Apple steps, one time.</p>
-    <div class="termbox" style="margin-bottom:14px">
-      <header><span>powershell · recommended</span><button data-copy="ps-install">copy</button></header>
-      <pre id="ps-install">irm https://sidetap.io/install.ps1 | iex</pre>
+<section id="agents" class="wrap" aria-labelledby="h-agents">
+  <h2 id="h-agents">Let an agent drive, and keep the brakes</h2>
+  <dl class="rows">
+    <div><dt>It reads real buttons</dt><dd>Agents get the labels and positions iOS itself reports, so <code>tap_text("General")</code> finds the actual row. No guessing from a picture.</dd></div>
+    <div><dt>It asks before it sends</dt><dd>By default, once an agent has read your screen, its next message waits for your click. You see the contact and the exact words. No click means no send.</dd></div>
+    <div><dt>STOP stops everything</dt><dd>One button blocks every tap and keystroke while you keep watching. Each action shows up in a live list. Typed text is never logged, only its length.</dd></div>
+    <div><dt>What that doesn't cover</dt><dd>The approval is for messages sent with SideTap's send tool. An agent that gets tricked can still tap around your phone. Watch the list, and use STOP. <a href="https://github.com/ucsandman/SideTap#security-and-responsible-use">The full security notes</a>.</dd></div>
+    <div><dt>Works with Claude Code</dt><dd>It's a standard MCP server, so Claude Code and Claude Desktop get the phone as tools. <a href="https://github.com/ucsandman/SideTap#mcp-claude-code--claude-desktop">The one setup line</a>.</dd></div>
+  </dl>
+</section>
+
+<section id="photos" class="wrap" aria-labelledby="h-photos">
+  <h2 id="h-photos">Copy photos to your PC without iCloud</h2>
+  <p class="lead">Browse the camera roll in the same page, tick what you want, and pick a folder or an external drive. It checks the free space first and skips files that are already there. Your originals stay on the phone.</p>
+  <figure class="shot" style="margin-top:32px">
+    <img src="/assets/photo-picker.webp?v=2" width="2160" height="1500" loading="lazy" decoding="async" alt="SideTap's photo picker: a camera roll as a grid of thumbnails grouped by month, all 1,910 items ticked, with a folder on an external drive chosen.">
+    <figcaption>A real camera roll with 1,910 items selected, 30.5 GB. Thumbnails and filenames are blurred for privacy.</figcaption>
+  </figure>
+</section>
+
+<section id="limits" class="wrap" aria-labelledby="h-limits">
+  <h2 id="h-limits">What it needs, and what it can't do</h2>
+  <dl class="rows">
+    <div><dt>PC and phone</dt><dd>Windows 10 or 11 and an iPhone on iOS 17 or later, joined by USB. The real-time picture needs iOS 27. Older versions get a slower picture at half size.</dd></div>
+    <div><dt>Permissions</dt><dd>You tap Trust, turn on Developer Mode, and sign a helper app with your Apple ID in Sideloadly. SideTap never asks for your Apple ID password. Everything runs on your PC.</dd></div>
+    <div><dt>Every 7 days</dt><dd>A free Apple ID signature runs out after a week. One click in SideTap and one in Sideloadly renews it.</dd></div>
+    <div><dt>Your network</dt><dd>SideTap warns you if other devices on your Wi-Fi could reach the phone's control port. Press <b>Lock ports</b> once and Windows asks for admin.</dd></div>
+    <div><dt>Not possible</dt><dd>Face ID, the camera, phone sound, and protected video, which shows up black. TikTok's video feed can block agents until you leave it.</dd></div>
+    <div><dt>Not tested yet</dt><dd>Real-time mode on iPad, other iPhone models, or any browser but Chrome. Some people on iOS 27 have <a href="https://github.com/ucsandman/SideTap/issues">hit setup errors</a>. There's a fix in, but they haven't confirmed it.</dd></div>
+  </dl>
+</section>
+
+<section id="install" class="wrap" aria-labelledby="h-install">
+  <h2 id="h-install">Other ways to install</h2>
+  <p class="lead">The line at the top gets Python, the USB tool, Apple's driver app and SideTap, then puts a shortcut on your desktop. <a href="/install.ps1">Read the script first</a> if you like. Or do it one of these ways.</p>
+  <div class="ways">
+    <div>
+      <h3>Ask your coding agent</h3>
+      <pre id="agent-prompt">Set up SideTap (github.com/ucsandman/SideTap) on this Windows machine so LLM agents can drive my iPhone over USB. Follow the README section "Set it up with an agent", run phone-harness doctor after every step, and loop until every check passes. Ask me before anything that touches my Apple ID, my phone's settings, or sends anything from my phone.</pre>
+      <button class="btn ghost" type="button" data-copy="agent-prompt">Copy prompt</button>
     </div>
-    <div class="install-cols">
-      <div class="termbox">
-        <header><span>or paste into your agent</span><button data-copy="agent-prompt">copy</button></header>
-        <pre id="agent-prompt">Set up SideTap (github.com/ucsandman/SideTap) on this
-Windows machine so LLM agents can drive my iPhone over USB.
-Follow the README section "Set it up with an agent",
-run phone-harness doctor after every step, and loop
-until every check passes. Ask me before anything that
-touches my Apple ID, my phone's settings, or sends
-anything from my phone.</pre>
-      </div>
-      <div class="termbox">
-        <header><span>or by hand</span><button data-copy="quickstart">copy</button></header>
-        <pre id="quickstart"><span class="c">:: Windows 10/11 · Python 3.10+ · Node.js · iPhone on iOS 17+</span>
-git clone https://github.com/ucsandman/SideTap
+    <div>
+      <h3>By hand</h3>
+      <p class="note">Python 3.10 or later, and Node.js.</p>
+      <pre id="quickstart">git clone https://github.com/ucsandman/SideTap
 cd SideTap
 npm install -g go-ios
 pip install -r requirements.txt
-python launch.py
-<span class="c">:: live viewer opens at</span> <span class="g">http://127.0.0.1:8770</span></pre>
-      </div>
+python launch.py</pre>
+      <button class="btn ghost" type="button" data-copy="quickstart">Copy commands</button>
     </div>
-    <p class="install-note">First time? <a href="https://github.com/ucsandman/SideTap/blob/main/docs/setup-windows.md">docs/setup-windows.md</a> covers the one-time phone setup: USB driver, Developer Mode, sideloading WebDriverAgent. Stuck on setup? <a href="#pro">SideTap Pro</a> is in progress.</p>
   </div>
 </section>
 
-<section id="pro" class="pro">
-  <div class="wrap">
-    <p class="eyebrow">SideTap Pro</p>
-    <h2>Stuck on setup? Pro is being built for that.</h2>
-    <p class="lead">Most setup trouble is on the phone side: the developer image will not mount, Windows will not trust Apple's certificate, or the WebDriverAgent build you need is not there for your iOS version. Pro packages the fixes, and keeps fixing them when a new iOS release breaks something.</p>
-    <div class="pro-grid">
-      <div class="tier">
-        <h3>Open source</h3>
-        <p class="price">$0 <small>MIT, forever</small></p>
-        <ul>
-          <li>Everything on this page: viewer, helpers, MCP tools, doctor, kill switch</li>
-          <li>Weekly re-sign with one command and one click</li>
-          <li>Expiry countdown and desktop notifications</li>
-          <li>Community support on GitHub</li>
-        </ul>
-        <a class="ghost" href="https://github.com/ucsandman/SideTap">Clone it free →</a>
-      </div>
-      <div class="tier paid">
-        <h3>Pro <span class="badge">IN PROGRESS</span></h3>
-        <p class="price">$29 <small>one time</small></p>
-        <ul>
-          <li>A WebDriverAgent build ready to sideload, for each current iOS release</li>
-          <li>A Windows installer that checks every step and names the one that failed</li>
-          <li>The 1-year signing wizard, if you have Apple's paid developer account. Sign once a year instead of every week</li>
-          <li>12 months of fixes when a new iOS release breaks setup</li>
-        </ul>
-        <p class="terms">Pro missed its December 26, 2026 ship date, so pre-orders are closed. Everyone who pre-ordered gets a full refund.</p>
-        <div class="wl">
-          <p class="wl-label">Get one email when Pro ships.</p>
-          <form id="wl-form">
-            <input type="email" id="wl-email" placeholder="you@example.com" required autocomplete="email" aria-label="Email for the Pro waitlist">
-            <button type="submit" id="wl-btn">Email me</button>
-          </form>
-          <p class="wl-msg" id="wl-msg"></p>
-        </div>
-      </div>
+<section id="pro" class="wrap" aria-labelledby="h-pro">
+  <h2 id="h-pro">Free now. Pro isn't ready.</h2>
+  <div class="tiers">
+    <div>
+      <h3>Open source</h3>
+      <p class="price">$0 <small>MIT license</small></p>
+      <p class="lead" style="margin:0;font-size:17px">Everything on this page. Fixes people send in stay in the free version. None are held back for Pro.</p>
     </div>
-    <p class="pro-foot">The free repo stays MIT, free and unchanged. Fixes sent in by contributors stay in the free repo; none are held back for Pro.</p>
+    <div>
+      <h3>Pro, in progress</h3>
+      <p class="price">$29 <small>one time, planned</small></p>
+      <ul>
+        <li>The helper app ready to sideload for each current iOS release</li>
+        <li>A Windows installer that checks every step and names the one that failed</li>
+        <li>A wizard for signing once a year, if you pay for Apple's developer account</li>
+        <li>12 months of fixes when a new iOS release breaks setup</li>
+      </ul>
+      <p class="note">Pro missed its December 26, 2026 ship date, so pre-orders are closed. Everyone who pre-ordered gets a full refund.</p>
+      <form id="wl-form">
+        <label for="wl-email" style="flex-basis:100%">Get one email when Pro ships</label>
+        <input type="email" id="wl-email" name="email" placeholder="you@example.com" required autocomplete="email">
+        <button class="btn ghost" type="submit">Email me</button>
+      </form>
+      <p class="wl-msg" id="wl-msg" role="status"></p>
+    </div>
   </div>
 </section>
 </main>
 
-<footer>
+<footer class="foot">
   <div class="wrap foot-in">
-    <span class="mark">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3" stroke="#4493f8" stroke-width="2"/><path d="M10 9l2.2 2.5L10 14" stroke="#4493f8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.4 14h1.8" stroke="#4493f8" stroke-width="1.8" stroke-linecap="round"/></svg>
-      SideTap
-    </span>
-    <span>MIT license. Built on <a href="https://github.com/danielpaulus/go-ios">go-ios</a> and <a href="https://github.com/appium/WebDriverAgent">WebDriverAgent</a>.</span>
+    <span>MIT license. Built on <a href="https://github.com/danielpaulus/go-ios">go-ios</a>, <a href="https://github.com/appium/WebDriverAgent">WebDriverAgent</a> and <a href="https://github.com/doronz88/pymobiledevice3">pymobiledevice3</a>.</span>
     <div class="foot-links">
-      <a href="https://github.com/ucsandman/SideTap">GitHub</a>
-      <a href="https://github.com/ucsandman/SideTap/blob/main/docs/setup-windows.md">Setup guide</a>
+      <a href="/guide">First run</a>
+      <a href="https://github.com/ucsandman/SideTap/blob/main/docs/setup-windows.md">Full setup doc</a>
       <a href="https://github.com/ucsandman/SideTap/issues">Issues</a>
     </div>
   </div>
 </footer>
-
-<script>
-// ---- kill switch: actually freezes the page, like the product ----
-const stopBtn=document.getElementById('stop');
-const video=document.getElementById('demo');
-const feed=document.getElementById('feed');
-const hint=document.getElementById('stop-hint');
-let stopped=false,feedTimer=null;
-const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-const actions=[
-  ['tap','(182, 641)'],['type','14 chars'],['tap_text','"Send"'],
-  ['swipe','(200, 620) → (200, 310)'],['open_app','Messages'],
-  ['tap','(94, 388)'],['type','1 char'],['ocr','41 elements'],
-  ['tap_text','"Mom"'],['swipe','(160, 500) → (160, 220)']
-];
-let ai=0;
-function tick(){
-  const now=new Date();
-  const t=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0')+':'+String(now.getSeconds()).padStart(2,'0');
-  const [verb,arg]=actions[ai++%actions.length];
-  const row=document.createElement('div');
-  row.className='feed-row';
-  row.innerHTML='<span class="t">'+t+'</span><span class="verb">'+verb+'</span><span>'+arg+'</span>';
-  feed.appendChild(row);
-  while(feed.children.length>4)feed.removeChild(feed.firstChild);
-}
-function startFeed(){tick();if(!reduce)feedTimer=setInterval(tick,1700)}
-startFeed();
-if(reduce){video.removeAttribute('autoplay');video.pause();}
-
-stopBtn.addEventListener('click',()=>{
-  stopped=!stopped;
-  stopBtn.setAttribute('aria-pressed',String(stopped));
-  if(stopped){
-    document.body.classList.add('stopped');
-    video.pause();clearInterval(feedTimer);
-    const row=document.createElement('div');
-    row.className='feed-row feed-stopped';
-    row.textContent='■ STOPPED · every agent action blocked';
-    feed.appendChild(row);
-    while(feed.children.length>4)feed.removeChild(feed.firstChild);
-    stopBtn.textContent='RESUME';stopBtn.classList.add('resume');
-    hint.textContent='Frozen. The agent waits. You stay in control.';
-  }else{
-    document.body.classList.remove('stopped');
-    video.play();startFeed();
-    stopBtn.textContent='STOP';stopBtn.classList.remove('resume');
-    hint.textContent='Every agent action, live. The switch works here too.';
-  }
-});
-
-// ---- copy buttons ----
-function flash(btn){const o=btn.textContent;btn.textContent='copied';setTimeout(()=>btn.textContent=o,1300)}
-document.getElementById('copy-clone').addEventListener('click',e=>{
-  navigator.clipboard.writeText('irm https://sidetap.io/install.ps1 | iex');flash(e.target);
-});
-document.querySelectorAll('[data-copy]').forEach(btn=>{
-  btn.addEventListener('click',()=>{
-    navigator.clipboard.writeText(document.getElementById(btn.dataset.copy).innerText);flash(btn);
-  });
-});
-
-// ---- waitlist ----
-const wlForm=document.getElementById('wl-form');
-const wlMsg=document.getElementById('wl-msg');
-const wlBtn=document.getElementById('wl-btn');
-wlForm.addEventListener('submit',async e=>{
-  e.preventDefault();
-  const email=document.getElementById('wl-email').value.trim();
-  if(!email)return;
-  wlBtn.disabled=true;wlMsg.className='wl-msg';wlMsg.textContent='Adding you…';
-  try{
-    const r=await fetch('/api/waitlist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email})});
-    if(!r.ok)throw new Error('bad status');
-    wlMsg.className='wl-msg ok';wlMsg.textContent='You are on the list. One email when Pro ships.';
-    wlForm.reset();
-  }catch(err){
-    wlMsg.className='wl-msg err';
-    wlMsg.innerHTML='Could not reach the list. Email <a href="mailto:wes@practicalsystems.io?subject=SideTap%20Pro%20waitlist">wes@practicalsystems.io</a> instead.';
-  }
-  wlBtn.disabled=false;
-});
-</script>
+<script src="/assets/site.js?v=1"></script>
 </body>
 </html>

@@ -1,0 +1,110 @@
+/* Shared by index.html and guide.html. Tokens: DESIGN.md.
+   Blue = action, red = STOP, green = passing. The sheet layout (numbered route,
+   ruled rows, "done when") follows Design Workbench V4's field guide recipe. */
+:root{
+  --bg:#101418; --surface:#1a2129; --surface2:#222b36; --line:#313b46; --rule:#5d6b7a;
+  --ink:#e8edf2; --ink2:#c4cdd6; --ink3:#8a97a5;
+  --blue:#4493f8; --red:#f85149; --green:#3fb950;
+  --mono:'JetBrains Mono',ui-monospace,Consolas,monospace;
+  --sans:'Inter',system-ui,-apple-system,sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:76px}
+body{background:var(--bg);color:var(--ink);font:400 17px/1.55 var(--sans);-webkit-font-smoothing:antialiased;overflow-wrap:break-word}
+a{color:var(--blue);text-underline-offset:3px}
+p a,li a,dd a,td a{text-decoration:underline}
+:focus-visible{outline:2px solid var(--blue);outline-offset:3px;border-radius:4px}
+img,svg{display:block;max-width:100%}
+code,kbd{font-family:var(--mono);font-size:.88em}
+kbd{border:1px solid var(--rule);border-radius:5px;padding:1px 6px;white-space:nowrap}
+.wrap{max-width:1120px;margin:0 auto;padding-left:24px;padding-right:24px}
+.skip{position:absolute;left:-100vw;top:8px;z-index:20;background:var(--bg);padding:12px 16px}
+.skip:focus{left:12px}
+
+/* nav and footer */
+.top{position:sticky;top:0;z-index:10;background:rgba(16,20,24,.96);border-bottom:1px solid var(--line)}
+.nav-in{display:flex;align-items:center;gap:24px;min-height:58px}
+.mark{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:800;font-size:19px;color:var(--ink);letter-spacing:-.02em;text-decoration:none}
+.nav-links{display:flex;gap:4px;margin-left:auto;font-size:15px;font-weight:500}
+.nav-links a{display:flex;align-items:center;min-height:44px;padding:0 10px;color:var(--ink2);text-decoration:none}
+.nav-links a:hover,.nav-links a[aria-current]{color:var(--ink)}
+.nav-links a[aria-current]{text-decoration:underline;text-underline-offset:6px}
+.foot{border-top:1px solid var(--line);padding:30px 0 44px;font-size:14px;color:var(--ink3)}
+.foot-in{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:center}
+.foot-links{display:flex;flex-wrap:wrap;gap:0 22px;margin-left:auto}
+.foot-links a{display:flex;align-items:center;min-height:44px;color:var(--ink2)}
+
+/* type */
+h1{font-size:clamp(36px,5.2vw,60px);font-weight:800;letter-spacing:-.035em;line-height:1.06;text-wrap:balance}
+h2{font-size:clamp(28px,3.4vw,40px);font-weight:800;letter-spacing:-.025em;line-height:1.14;text-wrap:balance}
+h3{font-size:18px;font-weight:600;letter-spacing:-.01em;line-height:1.35}
+.lead{margin-top:16px;color:var(--ink2);max-width:60ch;font-size:clamp(17px,1.5vw,19px)}
+.note{color:var(--ink3);font-size:14.5px;max-width:72ch}
+section{padding-top:88px}
+section:last-of-type{padding-bottom:84px}
+
+/* buttons and the install command */
+.btn{display:inline-flex;align-items:center;min-height:46px;padding:0 20px;border-radius:8px;border:1px solid var(--blue);background:var(--blue);color:var(--bg);font:600 16px var(--sans);text-decoration:none;cursor:pointer}
+.btn:hover{filter:brightness(1.12)}
+.btn.ghost{background:none;color:var(--blue)}
+.cmd{display:flex;align-items:stretch;max-width:600px;border:1px solid var(--rule);border-radius:10px;background:var(--surface);overflow:hidden}
+.cmd code{flex:1;min-width:0;align-self:center;padding:14px 16px;font-size:15px;overflow-wrap:anywhere}
+.cmd .btn{border-radius:0;border:0;flex:none}
+.cmd .btn:focus-visible{outline-color:var(--ink);outline-offset:-4px}
+
+/* framed screenshots: one dominant frame per view */
+.shot{min-width:0}
+.shot img{width:100%;height:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.shot figcaption{margin-top:12px;font-size:14px;color:var(--ink3);max-width:76ch}
+
+/* ruled rows */
+.rows{margin-top:32px;border-bottom:1px solid var(--line)}
+.rows>div{display:grid;grid-template-columns:minmax(0,34%) minmax(0,1fr);gap:4%;padding:20px 0;border-top:1px solid var(--line)}
+.rows dt{font-weight:600;font-size:18px;line-height:1.35}
+.rows dd{color:var(--ink2);max-width:64ch}
+.scroll{margin-top:32px;overflow-x:auto}
+table{width:100%;border-collapse:collapse;text-align:left;font-variant-numeric:tabular-nums}
+th,td{padding:16px 16px 16px 0;border-bottom:1px solid var(--line);vertical-align:top}
+thead th{color:var(--ink3);font-size:14px;font-weight:500;border-color:var(--rule);padding-top:0}
+tbody th{font-weight:600}
+td{color:var(--ink2);white-space:nowrap}
+td strong{color:var(--ink);font-size:clamp(22px,2.6vw,30px);font-weight:800;letter-spacing:-.02em;line-height:1.1}
+caption{text-align:left;color:var(--ink3);font-size:14.5px;caption-side:bottom;padding-top:14px}
+
+/* numbered route */
+.route{list-style:none;counter-reset:s;margin-top:28px}
+.route>li{counter-increment:s;position:relative;padding:0 0 26px 58px}
+.route>li::before{content:counter(s);position:absolute;left:0;top:-4px;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--rule);font:600 15px var(--mono);background:var(--bg)}
+.route>li:not(:last-child)::after{content:'';position:absolute;left:18px;top:36px;bottom:4px;border-left:1px solid var(--rule)}
+.route>li>p{color:var(--ink2);margin-top:4px;max-width:58ch}
+.done{border-top:1px solid var(--green);padding-top:14px;color:var(--ink2)}
+.done b{color:var(--green)}
+.halt{border-top:1px solid var(--rule);padding-top:14px;color:var(--ink2)}
+.halt b{color:var(--ink)}
+.ends{display:grid;grid-template-columns:1fr 1fr;gap:5%;margin-top:14px;font-size:16px}
+
+/* line drawings */
+.plate{color:var(--ink2);width:100%;height:auto}
+.plate text{fill:var(--ink);font:600 17px var(--sans)}
+.plate .n{font:500 14px var(--mono);fill:var(--ink3)}
+
+@media (max-width:820px){
+  section{padding-top:64px}
+  .ends{grid-template-columns:1fr;gap:16px}
+}
+@media (max-width:600px){
+  .wrap{padding-left:18px;padding-right:18px}
+  .nav-in{flex-wrap:wrap;gap:0}
+  .nav-links{margin-left:-10px;width:100%;overflow-x:auto}
+  .nav-links a{white-space:nowrap}
+  .top{position:static}
+  html{scroll-padding-top:12px}
+  .rows>div{grid-template-columns:1fr;gap:6px}
+  .cmd{flex-direction:column}
+  .cmd code{align-self:stretch;padding:12px;font-size:clamp(11.5px,3.3vw,15px)}
+  .route .cmd code{font-size:clamp(10px,2.95vw,15px)}
+  .cmd .btn{justify-content:center}
+  .foot-links{margin-left:0}
+  th,td{padding-right:12px}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}

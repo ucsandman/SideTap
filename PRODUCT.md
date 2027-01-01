@@ -36,7 +36,8 @@ Success looks different per surface:
 Three words, held across both surfaces: **direct, capable, watchful.** The voice never oversells ("no Mac, no jailbreak, no Appium server" states facts and lets them persuade on their own) and it never hides what the product cannot do (the README's Security section names exactly what the prompt-injection gate does not cover, in the same breath as what it does).
 
 - **Viewer (product):** a calm-under-pressure instrument panel. The emotional target is confidence, not delight. The operator should read the state of the whole system at a glance and trust that the one control that matters, STOP, sits exactly where expected, every time. Familiarity is a feature here: this should feel like the best tool in its category (a CI dashboard, a device-farm console), not like a novel interface to learn under pressure.
-- **Landing page (brand):** confident and a little cheeky, backed by receipts. The hook line, "My PC just texted my mom. From my real iPhone.", sets the tone: concrete, slightly funny, and immediately disprovable if it were not true, which is what makes it read as proof rather than a claim. The page earns trust fast for a tool about to touch someone's real device by showing (a live, clickable STOP button; a proof strip of what you do not need) instead of telling.
+- **Landing page (brand):** plain and confident, backed by receipts. The headline says what you get ("Your real iPhone, on your Windows PC."), the first picture is a real screenshot, and the speed table names the phone, the date and the target it missed. The page earns trust fast for a tool about to touch someone's real device by showing instead of telling: a STOP button that swaps two real screenshots, and a limits section as prominent as the features.
+- **First-run guide (`site/guide.html`):** same voice, five short sheets. Every sheet says what "done" looks like and what to do when it isn't.
 
 ## Anti-references
 

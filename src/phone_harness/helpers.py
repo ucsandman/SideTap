@@ -612,7 +612,7 @@ def set_field_text(field: dict, text: str, verify: bool = True) -> str:
         return text
     landed = _field_value(eid)
     if landed is None:
-        return text
+        raise WDAError("Could not verify the field after typing. Check the draft before retrying.")
     # A read-back is a screen read like any other. _field_element falls back to
     # the bare type chain when the label predicate misses, so on a screen with
     # more than one text field this can hand back a DIFFERENT field's value —
@@ -997,16 +997,27 @@ def _thread_title(tree: dict) -> str | None:
     the header. None = the list, or a thread the layout cannot name (groups) —
     the caller treats None as "cannot verify".
     """
+    return _header_title(collect_texts(tree))
+
+
+def _header_title(rows: list[dict]) -> str | None:
     prefix = "Contact photo for "
-    for el in collect_texts(tree):
+    titles = []
+    for el in rows:
         if (
             el["type"] == "Button"
             and el["text"].startswith(prefix)
             and el["rect"]["y"] < 140
             and el["rect"]["x"] > 130
         ):
-            return el["text"][len(prefix) :].strip()
-    return None
+            titles.append(el["text"][len(prefix) :].strip())
+    return titles[0] if len(titles) == 1 else None
+
+
+def _verify_recipient(contact: str, title: str | None) -> None:
+    # Partial matches help search, but "Ann" must never authorize "Joanne".
+    if not title or title.strip().lower() != contact.strip().lower():
+        raise WDAError("Refused: cannot verify the exact recipient in the thread header.")
 
 
 def _log_action(
@@ -1334,6 +1345,10 @@ def _send_gate(contact: str, text: str) -> None:
     Shared by send_message and send_image so the image path cannot drift into
     a bypass — for an image `text` is the card's label ("[image 56 KB: x.png]").
     """
+    # Refuse before writing either the approval card or the denial log.
+    secret = config.PHONE_PASSCODE
+    if secret and (secret in contact or secret in text):
+        raise WDAError("Refused: send contains your phone passcode.")
     taint = trust.tainted()
     if not taint or trust.is_human_initiated():
         return
@@ -1351,16 +1366,22 @@ def _send_gate(contact: str, text: str) -> None:
         raise WDAError(_GATE_REFUSALS.get(verdict, _GATE_REFUSALS["deny"]))
 
 
-def _find_send_button(tries: int = _SEND_SCAN_TRIES) -> dict | None:
+def _find_send_button(
+    tries: int = _SEND_SCAN_TRIES, *, recipient: str | None = None
+) -> dict | None:
     """The Messages Send button, or None. One look plus one cold retry.
 
     `tries=1` is for the viewer's Enter key, where "no Send button" is the
     normal answer in every app but Messages and a retry would tax each Return.
     """
     for attempt in range(tries):
+        rows = ocr()
+        if recipient is not None:
+            # Check the same snapshot used to locate Send, including retries.
+            _verify_recipient(recipient, _header_title(rows))
         sends = [
             e
-            for e in ocr()
+            for e in rows
             if e["type"] == "Button" and e["text"].strip().lower() == "send"
         ]
         if sends:
@@ -1412,6 +1433,7 @@ def _send_image_bytes(contact: str, data: bytes, name: str, text: str = "") -> d
         client().set_clipboard(data, "image")
         _invalidate_tree()
         title = _open_thread(contact)
+        _verify_recipient(contact, title)
         fields = [e for e in ocr() if e["type"] == "TextField"]
         if not fields:
             raise WDAError("No compose field on screen. Is the conversation open?")
@@ -1440,7 +1462,7 @@ def _send_image_bytes(contact: str, data: bytes, name: str, text: str = "") -> d
             # which is what we want here. iOS sends the two as separate bubbles
             # (image, then text) from one Send tap — verified on device.
             type_text(text.strip())
-        send = _find_send_button()
+        send = _find_send_button(recipient=contact)
         if send is None:
             raise WDAError("Send button not found — the image may not have pasted.")
         _log_action(contact, title, label, sent=False)  # attempt, before the tap
@@ -1493,6 +1515,7 @@ def send_message(contact: str, text: str) -> dict:
 
     with trust.internal():  # the send's own reads are not agent-facing content
         title = _open_thread(contact)
+        _verify_recipient(contact, title)
 
         fields = [e for e in ocr() if e["type"] == "TextField"]
         if not fields:
@@ -1505,7 +1528,7 @@ def send_message(contact: str, text: str) -> dict:
         # thread. Without this the phone sends draft+text while the human has
         # already approved a card showing only `text`.
         landed = set_field_text(field, text)
-        if landed.strip() != text.strip():
+        if landed != text:
             # The human approved `text`. Anything else in the bar is unapproved
             # content, so it must not reach the wire.
             _log_action(contact, title, text, sent=False)
@@ -1519,7 +1542,7 @@ def send_message(contact: str, text: str) -> dict:
         # slow case on every send. The re-scan must drop the tree first —
         # ocr() is cached ~2s, so it would otherwise answer three times from
         # the one read that already missed the button.
-        send = _find_send_button()
+        send = _find_send_button(recipient=contact)
         if send is None:
             raise WDAError("Send button not found — text may not have been typed.")
         _log_action(contact, title, text, sent=False)  # attempt, before the tap

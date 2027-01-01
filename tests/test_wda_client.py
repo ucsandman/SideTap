@@ -3,9 +3,7 @@
 import base64
 import json
 import sys
-import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -21,161 +19,15 @@ from phone_harness.wda_client import (  # noqa: E402
     activity_file,
 )
 
-FAKE_PNG = b"\x89PNG\r\n\x1a\nfakedata"
-
-
-class FakeWDA(BaseHTTPRequestHandler):
-    """Minimal WDA imitation. Counts requests; can kill sessions."""
-
-    requests_seen = []
-    kill_next_session = False
-    session_counter = 0
-    last_settings = None
-    last_actions = None  # the /actions payload, for gesture-shape assertions
-    fail_settings = False  # make the settings POST answer 500
-    valid_sessions = set()
-    infinity_sessions = set()  # sessions whose /actions fail with INFINITY
-    hanging_sessions = set()  # sessions whose /actions hang past the timeout
-    hang_seconds = 1.0
-    os_version = None  # what /status reports as the phone's iOS; None omits "os"
-    locked = False  # what /wda/locked answers
-    last_hid = None  # the /wda/performIoHidEvent payload
-    hid_locks = True  # whether that press actually locks the screen
-
-    def log_message(self, *args):  # noqa: vulture
-        pass
-
-    def _reply(self, value, code=200):
-        body = json.dumps({"value": value}).encode()
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def do_GET(self):  # noqa: vulture
-        FakeWDA.requests_seen.append(("GET", self.path))
-        if self.path == "/status":
-            value = {"ready": True}
-            if FakeWDA.os_version:
-                value["os"] = {"name": "iOS", "version": FakeWDA.os_version}
-            self._reply(value)
-        elif self.path == "/wda/locked":
-            self._reply(FakeWDA.locked)
-        elif self.path == "/screenshot":
-            self._reply(base64.b64encode(FAKE_PNG).decode())
-        elif self.path.endswith("/window/size"):
-            if self._session_dead():
-                return
-            self._reply({"width": 390, "height": 844})
-        elif self.path.endswith("/source?format=json"):
-            self._reply({"type": "App", "children": []})
-        elif self.path.endswith("/wda/activeAppInfo"):
-            self._reply(
-                {"bundleId": getattr(FakeWDA, "front", "com.apple.springboard")}
-            )
-        else:
-            self._reply({"error": "unknown command", "message": self.path}, 404)
-
-    def do_POST(self):  # noqa: vulture
-        FakeWDA.requests_seen.append(("POST", self.path))
-        length = int(self.headers.get("Content-Length") or 0)
-        self.payload = json.loads(self.rfile.read(length) or b"{}")
-        if self.path == "/session":
-            FakeWDA.session_counter += 1
-            sid = f"sess-{FakeWDA.session_counter}"
-            FakeWDA.valid_sessions = {sid}  # real WDA: a new session evicts the old
-            self._reply({"sessionId": sid})
-        elif self.path.endswith("/actions") or self.path.endswith("/wda/keys"):
-            if self._session_dead():
-                return
-            FakeWDA.last_actions = self.payload
-            sid = self.path.split("/")[2]
-            if sid in FakeWDA.hanging_sessions:
-                # XCTest's snapshot timeout: the real one blocks ~16s before
-                # it answers at all (measured on device 2026-08-14).
-                time.sleep(FakeWDA.hang_seconds)
-            if sid in FakeWDA.infinity_sessions:
-                self._reply(
-                    {
-                        "error": "unknown error",
-                        "message": "Invalid parameter not satisfying: "
-                        "point.x != INFINITY && point.y != INFINITY",
-                    },
-                    500,
-                )
-                return
-            self._reply(None)
-        elif self.path.endswith("/wda/apps/launch"):
-            self._reply(None)
-        elif self.path.endswith("/wda/performIoHidEvent"):
-            if self._session_dead():
-                return
-            FakeWDA.last_hid = self.payload
-            if FakeWDA.hid_locks:
-                FakeWDA.locked = True
-            self._reply(None)
-        elif self.path.endswith("/wda/setPasteboard"):
-            if self._session_dead():
-                return
-            FakeWDA.pasteboard = self.payload.get("content", "")
-            self._reply(None)
-        elif self.path.endswith("/wda/getPasteboard"):
-            if self._session_dead():
-                return
-            self._reply(getattr(FakeWDA, "pasteboard", ""))
-        elif self.path.endswith("/appium/settings"):
-            if FakeWDA.fail_settings:
-                self._reply({"error": "unknown error", "message": "no settings"}, 500)
-                return
-            FakeWDA.last_settings = self.payload.get("settings")
-            self._reply(None)
-        elif self.path in ("/wda/homescreen", "/wda/lock"):
-            FakeWDA.front = "com.apple.springboard"
-            self._reply(None)
-        elif self.path.endswith("/wda/apps/activate"):
-            FakeWDA.front = self.payload.get("bundleId")
-            self._reply(None)
-        else:
-            self._reply({"error": "unknown command", "message": self.path}, 404)
-
-    def _session_dead(self):
-        if FakeWDA.kill_next_session:
-            FakeWDA.kill_next_session = False
-            self._reply({"error": "invalid session id", "message": "session gone"}, 404)
-            return True
-        sid = self.path.split("/")[2] if self.path.startswith("/session/") else None
-        if sid and sid not in FakeWDA.valid_sessions:
-            self._reply({"error": "invalid session id", "message": "session gone"}, 404)
-            return True
-        return False
+from fake_wda import FAKE_PNG, FakeWDA, serving  # noqa: E402
 
 
 @pytest.fixture()
 def wda(tmp_path, monkeypatch):
     # Point .state at tmp so activity/STOP writes never touch the real repo.
     monkeypatch.setattr(config, "STATE_DIR", tmp_path)
-    server = ThreadingHTTPServer(("127.0.0.1", 0), FakeWDA)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    FakeWDA.requests_seen = []
-    FakeWDA.kill_next_session = False
-    FakeWDA.session_counter = 0
-    FakeWDA.valid_sessions = set()
-    FakeWDA.infinity_sessions = set()
-    FakeWDA.hanging_sessions = set()
-    # Both of these are what a later "nothing was sent" assertion reads; left
-    # unreset they carry the previous test's payload into this one and the
-    # assertion passes on stale evidence.
-    FakeWDA.last_settings = None
-    FakeWDA.last_actions = None
-    FakeWDA.fail_settings = False
-    FakeWDA.os_version = None
-    FakeWDA.locked = False
-    FakeWDA.last_hid = None
-    FakeWDA.hid_locks = True
-    client = WDAClient(base_url=f"http://127.0.0.1:{server.server_port}", timeout=5)
-    yield client
-    server.shutdown()
+    with serving(FakeWDA) as port:
+        yield WDAClient(base_url=f"http://127.0.0.1:{port}", timeout=5)
 
 
 def test_status(wda):
@@ -841,3 +693,24 @@ def test_set_clipboard_runs_bare_without_a_known_runner(wda):
     wda.set_clipboard("hello")
     assert not any(p.endswith("/activate") for m, p in FakeWDA.requests_seen)
     assert FakeWDA.pasteboard == base64.b64encode(b"hello").decode()
+
+
+@pytest.mark.parametrize("adopt", [False, True])
+def test_timeout_during_eviction_recovery_marks_the_actual_session(wda, adopt):
+    wda.tap(10, 20)  # recently active, so idle remint cannot mask the bug
+    if adopt:
+        WDAClient(base_url=wda.base_url).fresh_session()
+    else:
+        FakeWDA.valid_sessions.clear()
+    FakeWDA.hanging_sessions = {"sess-2"}
+    FakeWDA.requests_seen.clear()
+    wda.timeout = 0.3
+    with pytest.raises(wda_client.WDATimeout):
+        wda.tap(30, 40)
+    actions = [path for _, path in FakeWDA.requests_seen if path.endswith("/actions")]
+    assert actions == ["/session/sess-1/actions", "/session/sess-2/actions"]
+    assert wda.window_size() == (390, 844)
+    assert FakeWDA.session_counter == 2  # reads must not evict
+    wda.tap(50, 60)
+    assert wda.session_id == "sess-3"
+    assert FakeWDA.requests_seen.count(("POST", "/session/sess-2/actions")) == 1

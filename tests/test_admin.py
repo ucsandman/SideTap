@@ -376,7 +376,8 @@ class _StateClient:
         return self.state == "up"
 
 
-def test_up_unwedges_by_pressing_home_and_never_restarts(monkeypatch, capsys):
+def test_up_unwedges_by_pressing_home_and_never_restarts(monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(admin.config, "STATE_DIR", tmp_path)
     client = _StateClient("wedged")
     monkeypatch.setattr(admin, "WDAClient", lambda *a, **k: client)
     monkeypatch.setattr(admin.device, "tunnel_running", lambda: True)

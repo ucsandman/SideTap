@@ -1206,7 +1206,8 @@ def test_conversation_cells_exact_name_ordered_first():
 # Autouse: taint is process-global, so every test starts and ends clean.
 # vulture flags autouse fixtures as dead code; it cannot see pytest calling them.
 @pytest.fixture(autouse=True)
-def clean_taint():
+def clean_taint(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "STATE_DIR", tmp_path)
     # The UI tree cache is module-global with a 2s TTL, so without this a test
     # reads the previous test's screen (and its flags) instead of its own.
     # The window_size() memo is guarded by session id only, and most fake
@@ -1296,6 +1297,11 @@ def gate_calls(monkeypatch):
     return calls, verdict
 
 
+MOM_HEADER = {
+    "type": "Button", "text": "Contact photo for Mom", "rect": {"x": 160, "y": 25}
+}
+
+
 @pytest.fixture()
 def sendable(monkeypatch):
     """send_message with its phone work stubbed out: the gate is what we test."""
@@ -1317,6 +1323,7 @@ def sendable(monkeypatch):
         helpers,
         "ocr",
         lambda: [
+            MOM_HEADER,
             {
                 "text": "Message",
                 "type": "TextField",
@@ -2724,7 +2731,7 @@ def test_send_message_rescans_for_the_send_button_instead_of_a_flat_sleep(
 
     def slow_toolbar():
         reads.append(1)
-        return [field, send] if len(reads) >= 3 else [field]
+        return [MOM_HEADER, field, send] if len(reads) >= 3 else [MOM_HEADER, field]
 
     monkeypatch.setattr(helpers, "ocr", slow_toolbar)
 
@@ -3286,3 +3293,52 @@ def test_enter_passcode_taps_with_a_short_hold(fast):
     assert stub.hold_ms == [80] * len(config.PHONE_PASSCODE), (
         f"pad taps asked for hold_ms {stub.hold_ms}"
     )
+
+
+def test_send_refuses_even_whitespace_changes(sendable, monkeypatch):
+    monkeypatch.setattr(helpers, "set_field_text", lambda field, text: text + "\n")
+    monkeypatch.setattr(helpers, "tap", lambda x, y: pytest.fail("unapproved tap"))
+    with pytest.raises(WDAError, match="not approved"):
+        helpers.send_message("Fixture", "one")
+
+
+def test_unreadable_field_is_not_successful_verification(monkeypatch):
+    stub = StubField(value="", broken=True)
+    monkeypatch.setattr(helpers, "client", lambda: stub)
+    monkeypatch.setattr(helpers, "tap", lambda x, y: None)
+    monkeypatch.setattr(helpers, "type_text", lambda text: None)
+    field = {"type": "TextField", "text": "Message", "x": 195, "y": 800}
+    with pytest.raises(WDAError, match="verify"):
+        helpers.set_field_text(field, "synthetic")
+
+
+@pytest.mark.parametrize("title", ["Joanne", "Ann Smith", None, ""])
+def test_partial_or_unknown_title_cannot_authorize_typing(sendable, monkeypatch, title):
+    monkeypatch.setattr(helpers, "_open_thread", lambda contact: title)
+    monkeypatch.setattr(helpers, "set_field_text", lambda field, text: pytest.fail("typed"))
+    with pytest.raises(WDAError, match="recipient"):
+        helpers.send_message("Ann", "synthetic")
+
+
+def test_recipient_changes_during_compose(sendable, monkeypatch):
+    rows = helpers.ocr()
+    monkeypatch.setattr(helpers, "tap", lambda x, y: pytest.fail("sent to wrong thread"))
+
+    def switch_threads(field, text):
+        rows[0] = dict(MOM_HEADER, text="Contact photo for Other")
+        return text
+
+    monkeypatch.setattr(helpers, "ocr", lambda: rows)
+    monkeypatch.setattr(helpers, "set_field_text", switch_threads)
+    with pytest.raises(WDAError, match="recipient"):
+        helpers.send_message("Mom", "synthetic")
+
+
+def test_passcode_refused_before_approval_or_logging(gate_calls, monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "PHONE_PASSCODE", "731402")
+    trust.mark("screen")
+    with pytest.raises(WDAError, match="passcode") as exc:
+        helpers.send_message("Fixture", "synthetic 731402")
+    assert "731402" not in str(exc.value)
+    assert not gate_calls[0]
+    assert not (tmp_path / "actions.log").exists()

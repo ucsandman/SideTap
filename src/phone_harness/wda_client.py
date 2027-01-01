@@ -356,24 +356,32 @@ class WDAClient:
                 # display may have slept and this session may be poisoned.
                 # Minting is 0.01s; discovering the poison costs ~16s (above).
                 self.fresh_session()
+
+        def attempt(sid):
+            # An eviction can send us to an adopted OR a freshly created
+            # session. Either can hang too. Remember the exact id on the wire.
+            try:
+                return self._request(method, f"/session/{sid}{path}", payload)
+            except WDATimeout:
+                if path.endswith("/actions"):
+                    self._suspect_session = sid
+                raise
+
         sid = self.ensure_session()
         try:
-            return self._request(method, f"/session/{sid}{path}", payload)
+            return attempt(sid)
         except WDAError as exc:
-            if isinstance(exc, WDATimeout) and path.endswith("/actions"):
-                self._suspect_session = sid  # replaced on the NEXT gesture
-            if not self._session_unusable(exc):
+            if isinstance(exc, WDATimeout) or not self._session_unusable(exc):
                 raise
         shared = _read_shared_session()
         if shared and shared != sid:
             self.session_id = shared  # another process already replaced it
             try:
-                return self._request(method, f"/session/{shared}{path}", payload)
+                return attempt(shared)
             except WDAError as exc:
-                if not self._session_unusable(exc):
+                if isinstance(exc, WDATimeout) or not self._session_unusable(exc):
                     raise
-        self._create_session()
-        return self._request(method, f"/session/{self.session_id}{path}", payload)
+        return attempt(self._create_session())
 
     # ---- session -----------------------------------------------------------
 

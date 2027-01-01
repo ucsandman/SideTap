@@ -147,6 +147,7 @@ def _human_gesture(client):
 
 # How long after the last typed character a Send button may still be on its way.
 _SEND_APPEARS = 1.0
+_TEXT_DRAWN = 0.4  # and how long its last letters may take to be drawn
 
 # Last good /api/status payload. Served while a gesture holds _ACTION_LOCK so
 # the browser's poll doesn't queue requests inside WDA mid-sequence (unlock is
@@ -1004,8 +1005,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"ok": True})
             elif path == "/api/enter":
                 # Fresh real-time text in Messages needs no button: there a
-                # keyboard Return IS Send, and it queues behind the text on the
-                # same keyboard. Everything else:
+                # keyboard Return IS Send, once all of the text is drawn.
+                # Everything else:
                 # A bare Enter while typing into the phone: tap Send when a
                 # Send button is on screen (Messages, and any app that labels
                 # it so), else a Return. Shift+Enter / Ctrl+Enter never come
@@ -1031,16 +1032,25 @@ class Handler(BaseHTTPRequestHandler):
                         and live.watching()
                         and (self.client.active_app() or {}).get("bundleId")
                         == helpers.BUNDLE_IDS["messages"]
-                        and live.press_enter()
                     ):
-                        self._json({"ok": True, "sent": False})  # not confirmed
-                        return
+                        with trust.internal():
+                            helpers._wait_compose_drawn(str(payload.get("tail") or ""))
+                        if live.press_enter():
+                            self._json({"ok": True, "sent": False})  # not confirmed
+                            return
                     with trust.internal():  # a bookkeeping read; the human typed this
                         send = helpers._find_send_button(tries=1)
                         while not send and time.monotonic() < until:
                             time.sleep(0.05)
                             send = helpers._find_send_button(tries=1)
                     if send:
+                        # Found early, the last letters may still be on their way.
+                        time.sleep(
+                            max(
+                                0.0,
+                                until - _SEND_APPEARS + _TEXT_DRAWN - time.monotonic(),
+                            )
+                        )
                         x, y = float(send["x"]), float(send["y"])
                         w, h = helpers._window_size() if live.watching() else (0, 0)
                         if not (w and h and live.tap(x / w, y / h)):

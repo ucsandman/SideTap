@@ -35,33 +35,33 @@ class FakeEngine:
             "size": (1000, 2000),
             "keymap": {"a": (4, False), "s": (22, False)},
         }
-        self.counts = {"frames": 0, "bytes": 0}
+        self.counts = {"frames": 0, "bytes": 0}  # noqa: vulture
         self.live = True
         self.answer = True
 
-    @property
-    def viewers(self):
+    @property  # noqa: vulture
+    def viewers(self):  # noqa: vulture
         return len(self.subs)
 
-    def subscribe(self):
+    def subscribe(self):  # noqa: vulture
         sub = realtime.Subscriber(lambda: None)
         self.subs.append(sub)
         return sub
 
-    def unsubscribe(self, sub):
+    def unsubscribe(self, sub):  # noqa: vulture
         sub.close()
         self.subs.remove(sub)
 
-    def request_key(self):
+    def request_key(self):  # noqa: vulture
         self.sent.append(("request_key",))
 
     def touch(self, phase, contacts):
         self.sent.append(("touch", phase, contacts, time.perf_counter()))
 
-    def cancel_touch(self):
+    def cancel_touch(self):  # noqa: vulture
         self.sent.append(("lift",))
 
-    def can_type(self, text):
+    def can_type(self, text):  # noqa: vulture
         return all(c in self.info["keymap"] for c in text)
 
     def _done(self, *what):
@@ -76,7 +76,7 @@ class FakeEngine:
     def press_key(self, name, mods=()):
         return self._done("key", name, mods)
 
-    def button(self, name):
+    def button(self, name):  # noqa: vulture
         return self._done("button", name)
 
 
@@ -425,6 +425,12 @@ class Wda:
     def __init__(self, appears_at_look=1):
         self.looks, self.acts, self.at = 0, [], appears_at_look
         self.app = "com.example.chat"
+        self.field = ["hello"]  # what each read of the compose field finds
+        self.reads = 0
+
+    def element_value(self, _eid):  # noqa: vulture
+        self.reads += 1
+        return self.field[min(self.reads, len(self.field)) - 1]
 
     def active_app(self):
         return {"bundleId": self.app}
@@ -433,6 +439,8 @@ class Wda:
         self.acts.append(("idle", seconds))
 
     def find_first(self, chain):  # noqa: vulture
+        if "messageBodyField" in chain:
+            return "field"
         assert "Button" in chain and "send" in chain
         self.looks += 1
         return "id" if self.at and self.looks >= self.at else None
@@ -508,6 +516,38 @@ def test_fresh_text_in_messages_is_sent_by_return_without_a_button(world, monkey
     wda.app = "com.apple.MobileSMS"
     assert enter(world, monkeypatch, wda, {"typed_ago": 0.0}).json()["ok"]
     assert world.sent == [("key", "Enter", ())] and wda.looks == 0
+
+
+def test_return_waits_until_the_phone_has_drawn_every_letter(world, monkeypatch):
+    # "SideTap self test" arrived as "SideTap self te" (on device, 2027-01-01).
+    wda = Wda()
+    wda.app = "com.apple.MobileSMS"
+    wda.field = ["see y", "see y", "see yo", "see you", "see you"]
+    seen = []
+    press = world.press_key
+    world.press_key = lambda *a: (seen.append(wda.reads), press(*a))[1]
+    enter(world, monkeypatch, wda, {"typed_ago": 0.0, "tail": "U"})
+    assert seen == [5]
+
+
+def test_a_long_text_still_being_drawn_is_waited_for(world, monkeypatch):
+    wda = Wda()
+    wda.app = "com.apple.MobileSMS"
+    wda.field = ["word " * n + "a" for n in range(1, 30)]  # 1.5s of growth
+    seen = []
+    press = world.press_key
+    world.press_key = lambda *a: (seen.append(wda.reads), press(*a))[1]
+    enter(world, monkeypatch, wda, {"typed_ago": 0.0, "tail": "a"})
+    assert seen == [30]
+
+
+def test_a_rewritten_last_character_does_not_block_the_send(world, monkeypatch):
+    wda = Wda()
+    wda.app = "com.apple.MobileSMS"
+    wda.field = ["say \u201chi\u201d"]  # iOS made the quotes curly
+    start = time.monotonic()
+    enter(world, monkeypatch, wda, {"typed_ago": 0.0, "tail": '"'})
+    assert ("key", "Enter", ()) in world.sent and time.monotonic() - start < 3
 
 
 def test_an_old_draft_in_messages_still_gets_its_send_button_tapped(world, monkeypatch):

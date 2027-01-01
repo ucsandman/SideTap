@@ -8,6 +8,9 @@ jobs:
   linux:
     runs-on: ubuntu-latest
     steps:
+      - name: Review only. Refuse promotion of this commit
+        if: github.event_name != 'pull_request' || github.head_ref != 'scout/ci-only-sidetap-20270101'
+        run: echo "::error::Do not merge the CI-only commit" && exit 1
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
